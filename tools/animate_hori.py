@@ -27,10 +27,11 @@ def foot_curve(phase, running):
     # Blender's +Y points backwards. During stance the contact point moves
     # exactly one stride per cycle relative to the character's moving root.
     if running:
-        length, strike, release, width = 2.42, -.235, .333333, .053
-        angles = [(0, -.074, .42), (.095, 0, 0), (.185, .045, 1.5),
-                  (release, .97, 6.8), (.46, 1.38, 0), (.63, 1.015, -3.1),
-                  (.805, .345, -4.6), (.941, -.092, 0), (1, -.074, .42)]
+        # A shorter support fraction keeps the foot under the hips as speed rises.
+        length, strike, release, width = 3.12, -.235, .265, .053
+        angles = [(0, -.051, .52), (.063, 0, 0), (.13, 0, 0),
+                  (.18, .21, 7.6), (release, .97, 8.1), (.43, 1.38, 0), (.63, 1.015, -3.1),
+                  (.805, .345, -4.6), (.941, -.085, 0), (1, -.051, .52)]
     else:
         length, strike, release, width = 1.4, -.322, .60, .071
         angles = [(0, -.209, 1.75), (.115, 0, 0), (.365, 0, 0),
@@ -53,10 +54,10 @@ def foot_curve(phase, running):
     else:
         start, end = support(release), support(0)
         if running:
-            back = [(.421, .507, 0), (.55, .37, -1.91), (.714, .011, -2.34),
-                    (.854, -.271, -1.44), (.93, -.308, 0)]
-            high = [(.425, .419, 1.51), (.533, .511, 0), (.70, .384, -1.09),
-                    (.865, .209, -1.04), (.955, .126, -.86)]
+            back = [(.378, .534, 0), (.53, .387, -1.91), (.7, .011, -2.34),
+                    (.848, -.27, -1.44), (.93, -.33, 0)]
+            high = [(.399, .446, 1.51), (.518, .536, 0), (.70, .384, -1.09),
+                    (.865, .209, -1.04), (.955, .13, -.99)]
         else:
             back = [(.632, .431, 0), (.744, .196, -3.43), (.843, -.176, -3.29),
                     (.948, -.354, 0)]
@@ -132,11 +133,11 @@ def arms(pose, side, prefix, t, running, chest):
 def frame(t, running):
     p = math.tau*t
     weight = math.sin(p + (.39 if running else -.11))
-    bob = (-.051 - .037*math.cos(2*p-1.84) if running
+    bob = (-.051 - .037*math.cos(2*p-1.64) if running
            else -.036 - .021*math.cos(2*p-.72))
     offset = V(((.015 if running else .031)*weight, 0, bob))
     turn = -(.128 if running else .095) * math.cos(p + (.46 if running else .09))
-    lean = (.181 if running else .054) + (.018 if running else .008)*math.sin(2*p-.48)
+    lean = (.214 if running else .054) + (.018 if running else .008)*math.sin(2*p-.48)
     counter = (.15 if running else .108) * math.cos(p + (.38 if running else .02))
     pose = {"Hips": Q(Z, turn) @ Q(Y, -.042*weight)}
     pose["Spine"] = Q(Z, turn*.41) @ Q(X, .32*lean) @ Q(Y, -.012*weight)
@@ -187,7 +188,7 @@ if __name__ == "__main__":
     assert scene.render.fps == FPS
     rig.animation_data.action = bpy.data.actions["Idle"]
     bake("Walk", 30)
-    bake("Run", 20)
+    bake("Run", 18)
     rig.animation_data.action = bpy.data.actions["Idle"]
     scene.frame_set(1)
     if "--" in sys.argv:

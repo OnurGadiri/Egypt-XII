@@ -82,10 +82,23 @@ func run():
     stage.move_heading = 0.
     stage.hero.rotation.y = PI
     key(KEY_W, true)
-    await travel(99)
+    var second := Engine.physics_ticks_per_second
+    await travel(39)
+    var start: Vector3 = stage.hero.position
+    await travel(second)
+    var walked := start.distance_to(stage.hero.position)
     check(stage.animation.current_animation == "Walk", "Walking")
+    check(absf(walked - 1.4) < .01, "Unexpected walk speed")
     key(KEY_SHIFT, true)
-    await travel(111)
+    await travel(18)
+    check(stage.hero.get_real_velocity().length() > 5.15, "Slow acceleration from walk")
+    start = stage.hero.position
+    await travel(second)
+    var ran := start.distance_to(stage.hero.position)
+    print("One second at full speed in meters. Walk ", snappedf(walked, .01), ", run ", snappedf(ran, .01))
+    check(absf(ran - 5.2) < .01, "Unexpected run speed")
+    check(absf(stage.animation.speed_scale - 1.) < .01, "Run cycle does not match ground speed")
+    await travel(33)
     check(stage.animation.current_animation == "Run", "Running")
     key(KEY_SHIFT, false)
     await travel(86)
@@ -93,6 +106,18 @@ func run():
     key(KEY_W, false)
     await travel(23)
     check(stage.animation.current_animation == "Idle", "Stopping")
+    # A full sprint must still stop within reach of the delivery desk.
+    key(KEY_W, true)
+    key(KEY_SHIFT, true)
+    await travel(33)
+    check(stage.hero.get_real_velocity().length() > 5.15, "Sprint from rest")
+    start = stage.hero.position
+    key(KEY_W, false)
+    key(KEY_SHIFT, false)
+    await travel(21)
+    var stopping_distance := start.distance_to(stage.hero.position)
+    print("Sprint braking distance in meters ", snappedf(stopping_distance, .01))
+    check(stopping_distance < .75 and stage.animation.current_animation == "Idle", "Sprint braking")
     for clip in ["Walk", "Run"]:
         print(clip, " flat samples ", plant_samples[clip], ", max horizontal drift (mm) ", snappedf(slip[clip]*1000,.01), ", height error (mm) ", snappedf(heights[clip]*1000,.01))
         check(plant_samples[clip] > 5, "Missing plant samples in " + clip)

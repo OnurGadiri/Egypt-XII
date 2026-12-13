@@ -39,7 +39,7 @@ blender --background --factory-startup art/Hori.blend --python-exit-code 1 --pyt
 
 ### Rebuilding the walk and run
 
-The walk covers 1.40 m per full cycle and the run covers 2.42 m. Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot.
+Hori walks at 1.40 m/s. Hold **Shift** while moving to run at 5.20 m/s. A walk cycle covers 1.40 m in one second and a run cycle covers 3.12 m in 0.60 seconds. Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot.
 
 The optional command below regenerates only the Walk and Run actions in a separate Blender file. It replaces any manual edits to those actions in the output file. Review the new actions before using the exporter above.
 

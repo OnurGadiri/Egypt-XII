@@ -33,9 +33,11 @@ var shoe=AudioStreamPlayer.new()
 var seal=AudioStreamPlayer.new()
 # One complete cycle contains two steps. Distances match tools/animate_hori.py.
 const WALK_STRIDE = 1.40
-const RUN_STRIDE = 2.42
+const RUN_STRIDE = 3.12
 const WALK_SPEED = 1.40
-const RUN_SPEED = 3.63
+const RUN_SPEED = 5.20
+const SPRINT_ACCELERATION = 15.6
+const SPRINT_BRAKING = 22.4
 var foot_phase=-1
 var foot_index=0
 const FOOT=[preload("res://sole0.wav"),preload("res://sole1.wav"),preload("res://sole2.wav")]
@@ -310,8 +312,12 @@ func _physics_process(dt):
     var dir=axis.normalized().rotated(Vector3.UP,move_heading)
     var target=dir*(RUN_SPEED if fast else WALK_SPEED)
     var planar=Vector3(hero.velocity.x,0.,hero.velocity.z)
-    var braking=target.length_squared()<planar.length_squared() or target.dot(planar)<0.
-    planar=planar.move_toward(target,dt*(12.5 if braking else 9.5))
+    var current_speed=planar.length()
+    var braking=target.length()+.01<current_speed or target.dot(planar)<0.
+    var acceleration=12.5 if braking else 9.5
+    if current_speed>WALK_SPEED+.01 or (fast and not braking):
+        acceleration=SPRINT_BRAKING if braking else SPRINT_ACCELERATION
+    planar=planar.move_toward(target,dt*acceleration)
     hero.velocity=planar+Vector3.DOWN*.3
     hero.move_and_slide()
     var actual=hero.get_real_velocity()
