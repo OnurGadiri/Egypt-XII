@@ -89,7 +89,7 @@ func run():
     await tap(KEY_TAB)
     check(not stage.walking and stage.hero.position == Vector3.ZERO, "Return to character")
     # Fixed-step tests can run much faster than the audio mixer.
-    for player in [stage.wind, stage.shoe, stage.seal]:
+    for player in [stage.wind, stage.shoe, stage.shoe.cloth, stage.seal]:
         player.stop()
     for i in 10:
         OS.delay_msec(12)

@@ -1,5 +1,6 @@
 extends Control
 var level
+var last_low := false
 const DISPLAY=preload("res://Cinzel.ttf")
 const BODY=preload("res://Lato.ttf")
 const CREAM=Color("fff3d6")
@@ -41,6 +42,7 @@ func chip(rect,code,words,active=false):
 
 func _draw():
     if not level:return
+    last_low = level.wants_low()
     buttons.clear()
     var dim=size
     var h=dim.y
@@ -50,7 +52,7 @@ func _draw():
         label(Vector2(60,56),"R I V E R    C O U R T",16,GOLD)
         label(Vector2(60,98),level.task(),29,CREAM,true)
         shade(Rect2(0,h-119,w,119),0,[Color(0,0,0,0),Color(.018,.03,.041,.86)])
-        label(Vector2(60,h-37),"WASD   Move       Shift   Run       Mouse   Look       Tab   Character       M   Sound       H   Hide controls",20)
+        label(Vector2(60,h-37),"WASD   Move      Shift   Run      C   Crouch      Ctrl   Hold low      Mouse   Look      Tab   Character      M   Sound      H   Hide controls",20)
         if level.delivery<2 and not level.cam.is_position_behind(level.destination):
             var point=level.cam.unproject_position(level.destination+Vector3.UP*2.16)
             var diamond=PackedVector2Array([point+Vector2.UP*16,point+Vector2.RIGHT*13,point+Vector2.DOWN*16,point+Vector2.LEFT*13,point+Vector2.UP*16])
@@ -71,14 +73,14 @@ func _draw():
     var y=h*.32
     label(Vector2(76,y),"C H A R A C T E R     /     0 1",16,GOLD)
     label(Vector2(71,y+106),"Hori",100,CREAM,true)
-    label(Vector2(77,y+155),"Courier of the Granaries",30)
+    label(Vector2(77,y+155),"The Wayfarer",30)
     draw_line(Vector2(77,y+184),Vector2(422,y+184),Color(GOLD,.6),1.)
     draw_colored_polygon(PackedVector2Array([Vector2(77,y+179),Vector2(82,y+184),Vector2(77,y+189),Vector2(72,y+184)]),GOLD)
-    var desc=[["A sealed order travels down the Nile.", "Only Hori knows where it must land."],["Pleated flax, a madder sash and a collar","of blue faience mark his station."],["A papyrus roll sits above his satchel.","The seal must reach the quay intact."]][level.view]
+    var desc=[["C    Crouch or stand", "Ctrl    Hold to stay low"],["Space    Change pace", "C    Stand or move in a crouch"],["A stitched mantle, waxed leather", "boots and a compact satchel."]][level.view]
     for i in 2:label(Vector2(77,y+229+32*i),desc[i],23,DUST)
     for i in 3:
         chip(Rect2(77+i*157,h-253,149,46),KEY_1+i,str(i+1)+"    "+level.looks[i],i==level.view)
-    chip(Rect2(77,h-195,231,46),KEY_SPACE,"Space    /    "+level.modes[level.pose])
+    chip(Rect2(77,h-195,231,46),KEY_SPACE,"Space    /    "+("Crouch" if level.wants_low() and level.pose==0 else level.modes[level.pose]))
     chip(Rect2(316,h-195,224,46),KEY_L,"L    /    "+level.court.hours[level.court.period])
     chip(Rect2(77,h-131,463,61),KEY_ENTER,"ENTER      Walk the river court     ›",true)
     label(Vector2(w-470,h-40),"Drag to turn      Scroll to zoom      H   Hide UI",19,CREAM)

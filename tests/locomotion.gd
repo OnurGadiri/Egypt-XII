@@ -131,7 +131,7 @@ func run():
     key(KEY_W, false)
     key(KEY_SHIFT, false)
     stage.explore(false)
-    for player in [stage.wind, stage.shoe, stage.seal]:
+    for player in [stage.wind, stage.shoe, stage.shoe.cloth, stage.seal]:
         player.stop()
     for i in 10:
         OS.delay_msec(12)

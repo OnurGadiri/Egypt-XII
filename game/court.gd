@@ -5,6 +5,8 @@ var court=COURT.new()
 var hero=CharacterBody3D.new()
 var model
 var animation
+var stance
+const LOW_SPEED = .86
 var cam=Camera3D.new()
 var lens=CameraAttributesPractical.new()
 var key=OmniLight3D.new()
@@ -29,7 +31,7 @@ var delivery=0
 var handling=false
 var handed_over=false
 var wind=AudioStreamPlayer.new()
-var shoe=AudioStreamPlayer.new()
+var shoe=preload("res://hero/footsteps.gd").new()
 var seal=AudioStreamPlayer.new()
 # One complete cycle contains two steps. Distances match tools/animate_hori.py.
 const WALK_STRIDE = 1.40
@@ -39,8 +41,6 @@ const RUN_SPEED = 5.20
 const SPRINT_ACCELERATION = 15.6
 const SPRINT_BRAKING = 22.4
 var foot_phase=-1
-var foot_index=0
-const FOOT=[preload("res://sole0.wav"),preload("res://sole1.wav"),preload("res://sole2.wav")]
 
 func soundscape():
     add_child(wind)
@@ -54,19 +54,10 @@ func soundscape():
     seal.volume_db=-9.
 
 func cadence(speed):
-    if speed<.08 or animation.current_animation=="Idle":
-        foot_phase=-1
-        return
-    var phase=floori(animation.current_animation_position*2./animation.current_animation_length)
-    if foot_phase == -1:
-        foot_phase=phase
-    elif phase!=foot_phase:
-        foot_phase=phase
-        shoe.pitch_scale=randf_range(.87,1.09)
-        foot_index=(foot_index+1)%3
-        shoe.stream=FOOT[foot_index]
-        shoe.volume_db=-9. if speed>2. else -12.
-        shoe.play()
+    var moving=speed>=.08 and animation.current_animation in ["Walk","Run"]
+    var phase=animation.current_animation_position/animation.current_animation_length if moving else 0.
+    shoe.update_motion(stance.rig,stance.legs,phase,speed,stance.depth,moving)
+    foot_phase=shoe.last_side
 
 const DESK=Vector3(-2.4,0,-9.6)
 const QUAY=Vector3(13.7,0,7.6)
@@ -92,6 +83,7 @@ func update_task():
 
 func deliver():
     if handling or delivery==2 or hero.position.distance_to(destination)>2.15:return
+    stance.latched=false
     handling=true
     model.rotation.z=0.
     handed_over=false
@@ -128,6 +120,7 @@ func _ready():
     model=HERO.instantiate()
     hero.add_child(model)
     model.position.y=-.002
+    stance=preload("res://hero/stance.gd").new(model.find_child("Skeleton3D",true,false))
     animation=model.find_child("AnimationPlayer",true,false)
     animation.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
     for clip in modes:
@@ -150,8 +143,8 @@ func _ready():
         light.omni_range=3.6
         light.omni_attenuation=1.64
         light.light_specular=.34
-    key.light_color=Color("ffe7d2")
-    rim.light_color=Color("ffe6c0")
+    key.light_color=Color("ffe8cf")
+    rim.light_color=Color("fff0d4")
     hud=preload("res://legend.gd").new()
     var layer=CanvasLayer.new()
     add_child(layer)
@@ -168,20 +161,28 @@ func dress():
         node.layers=2
         for i in node.mesh.get_surface_count():
             var mat=node.mesh.surface_get_material(i)
-            if not mat or visited.has(mat):continue
+            if not mat:continue
+            if visited.has(mat):
+                if visited[mat] is ShaderMaterial:node.set_surface_override_material(i,visited[mat])
+                continue
             visited[mat]=true
             mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
             match mat.resource_name:
+                "Peat wool","Slate twill","Black flax","Ox blood":
+                    var cloth=ShaderMaterial.new()
+                    cloth.shader=preload("res://hero/twill.gdshader")
+                    cloth.set_shader_parameter("threads",mat.albedo_texture)
+                    cloth.set_shader_parameter("weave",mat.normal_texture)
+                    cloth.set_shader_parameter("dye",mat.albedo_color)
+                    visited[mat]=cloth
+                    node.set_surface_override_material(i,cloth)
                 "Hori | sunlit skin":
                     var skin=ShaderMaterial.new()
                     skin.shader=preload("res://hero/skin.gdshader")
                     skin.set_shader_parameter("pigment",mat.albedo_texture)
                     skin.set_shader_parameter("pores",mat.normal_texture)
+                    skin.set_shader_parameter("oils",preload("res://hero/skin_spec.png"))
                     node.set_surface_override_material(i,skin)
-                "Sun bleached flax":
-                    mat.albedo_color=Color(1.22,1.0,.822)
-                "Warm selvage":
-                    mat.albedo_color=Color(1.18,.848,.615)
                 "Brows","Lash line":
                     mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
                 "Hori | umber iris":
@@ -198,9 +199,13 @@ func show_view(n):
     range_factor=1.
 
 func explore(on):
+    stance.reset()
     walking=on
     model.rotation.z=0.
     foot_phase=-1
+    shoe.last_side=-1
+    shoe.cloth_phase=-1
+    shoe.low=false
     drag=false
     Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
     if on:
@@ -244,10 +249,22 @@ func locomotion(speed,dt):
         var threshold=1.93 if animation.current_animation=="Run" else 2.32
         var run=speed>threshold
         play("Run" if run else "Walk")
-        var stride=RUN_STRIDE if run else WALK_STRIDE
-        animation.speed_scale=speed*animation.current_animation_length/stride
-    animation.advance(dt)
+        var duration=animation.current_animation_length
+        if run:
+            animation.speed_scale=speed*duration/RUN_STRIDE
+        else:
+            var phase=animation.current_animation_position/duration
+            animation.speed_scale=duration*stance.walk_rate(speed,phase,WALK_STRIDE,dt)
+    advance_pose(dt)
     cadence(speed)
+
+func advance_pose(dt):
+    stance.restore()
+    animation.advance(dt)
+    stance.apply_pose(dt,animation,walking and not handling)
+
+func wants_low():
+    return stance.latched or Input.is_key_pressed(KEY_CTRL)
 
 func action(code):
     if code==KEY_ESCAPE:
@@ -256,6 +273,8 @@ func action(code):
         return
     if code==KEY_F11:
         get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
+    if not handling and code==KEY_C:
+        stance.latched=not stance.latched
     if walking and code==KEY_E:deliver()
     if walking and not handling and delivery==2 and code==KEY_R:
         delivery=0
@@ -269,7 +288,7 @@ func action(code):
     if not walking:
         if code>=KEY_1 and code<=KEY_3:show_view(code-KEY_1)
         if code==KEY_SPACE:
-            pose=(pose+1)%3
+            pose=(pose+1)%(2 if wants_low() else 3)
             play(modes[pose])
     hud.queue_redraw()
 
@@ -288,10 +307,21 @@ func _unhandled_input(event):
 
 func _physics_process(dt):
     if not walking:
-        animation.advance(dt)
+        if hud and hud.last_low!=wants_low():hud.queue_redraw()
+        if wants_low() and pose==2:
+            pose=1
+            play("Walk")
+            hud.queue_redraw()
+        stance.update(dt,wants_low(),0.,0.)
+        if pose==1:
+            animation.speed_scale=lerpf(1.,LOW_SPEED/(WALK_STRIDE*stance.STRIDE_RATIO),stance.depth)
+        advance_pose(dt)
+        cadence((LOW_SPEED if wants_low() else WALK_SPEED) if pose==1 else (RUN_SPEED if pose==2 else 0.))
         return
     if handling:
-        animation.advance(dt)
+        stance.update(dt,false,0.,0.)
+        advance_pose(dt)
+        cadence(0.)
         # Hand contact is halfway through the one-second clip.
         if not handed_over:
             var to_table=destination-hero.position
@@ -308,9 +338,10 @@ func _physics_process(dt):
             play("Idle")
         return
     var axis=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
-    var fast=Input.is_key_pressed(KEY_SHIFT)
+    var low=wants_low()
+    var fast=Input.is_key_pressed(KEY_SHIFT) and not low and stance.depth<.1
     var dir=axis.normalized().rotated(Vector3.UP,move_heading)
-    var target=dir*(RUN_SPEED if fast else WALK_SPEED)
+    var target=dir*(LOW_SPEED if low else (RUN_SPEED if fast else WALK_SPEED))
     var planar=Vector3(hero.velocity.x,0.,hero.velocity.z)
     var current_speed=planar.length()
     var braking=target.length()+.01<current_speed or target.dot(planar)<0.
@@ -322,23 +353,25 @@ func _physics_process(dt):
     hero.move_and_slide()
     var actual=hero.get_real_velocity()
     var speed=Vector2(actual.x,actual.z).length()
-    var lean=0.
+    var turn=0.
     if axis.length_squared()>0. and speed>.06:
-        var turn=angle_difference(hero.rotation.y,atan2(actual.x,actual.z))
+        turn=angle_difference(hero.rotation.y,atan2(actual.x,actual.z))
         hero.rotation.y+=clampf(turn*(1.-exp(-dt*19.)),-13.*dt,13.*dt)
-        lean=-clampf(turn*.23,-.125,.125)*minf(1.,speed/RUN_SPEED)
-    model.rotation.z=lerpf(model.rotation.z,lean,1.-exp(-dt*9.))
+    stance.update(dt,low and speed<2.,speed,turn)
     update_task()
     locomotion(speed,dt)
 
 func camera_pose(dt):
     var watching=not walking
     var yaw=orbit if watching else move_heading
-    var dist=[1.49,3.31,2.28][view]*range_factor if watching else chase_dist
-    var high=([1.494,.963,1.214][view] if watching else 1.34)
+    var dist=[1.51,3.48,2.28][view]*range_factor if watching else chase_dist
+    var high=([1.512,.957,1.214][view] if watching else 1.34)
     if watching: high=lerpf(high,1.7,clampf((1.-range_factor)*2.19,0.,1.))
     tracking=tracking.lerp(hero.position,1.-exp(-14.*dt)) if walking else hero.position
+    high-=stance.depth*([.424,.216,.34][view] if watching else .36)
     var focus=tracking+Vector3.UP*high
+    if watching and view==0:
+        focus+=Vector3.FORWARD*(-.139*stance.chest+.035*stance.depth)
     var offset=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
     var right=Vector3(cos(yaw),0,-sin(yaw))
     var aim=focus
@@ -359,10 +392,10 @@ func camera_pose(dt):
         lens.dof_blur_far_transition=2.9
         lens.dof_blur_amount=.083 if view==0 else .043
     sun_key.visible=watching
-    sun_key.rotation=Vector3(-.44,yaw-.86,0.)
-    sun_key.light_energy=[1.23,.63,.56][court.period]
-    key.position=focus+offset*1.41-right*.61+Vector3.UP*.57
-    key.light_energy=(.84 if court.period==2 else .48) if watching else .18
+    sun_key.rotation=Vector3(-.49,yaw-1.02,0.)
+    sun_key.light_energy=[1.08,.69,.58][court.period]
+    key.position=focus+offset*1.08-right*.84+Vector3.UP*.48
+    key.light_energy=(.91 if court.period==2 else .68) if watching else .18
     rim.position=focus-offset*1.23+right*.77+Vector3.UP*.68
     rim.light_energy=2.38 if watching else .14
 

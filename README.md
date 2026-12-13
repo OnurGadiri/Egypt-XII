@@ -2,7 +2,7 @@
 
 ![Hori in the character viewer](preview/Hori.png)
 
-**Hori, Courier of the Granaries** is the first playable character for an adventure inspired by the story of Joseph in Egypt. His first assignment is to collect a sealed order at the granary and deliver it to the quay.
+**Hori, the Wayfarer** is a playable character study for a historical stealth adventure. The existing courtyard and delivery route let you test the movement and sound in a familiar space. The final story and setting are open.
 
 This prototype contains a character viewer, a small third-person courtyard and one replayable courier route. The campaign, crowds and open world are still to come. Hori, his outfit and the route are fictional.
 
@@ -18,6 +18,8 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 | Court | WASD, mouse, Shift | Move, look and run |
 | Court | E | Collect or deliver the order |
 | Court | R | Replay after delivery |
+| Both | C | Toggle crouch |
+| Both | Ctrl | Stay low while held |
 | Both | Enter or Tab | Switch between the viewer and the court |
 | Both | Mouse wheel | Change camera distance |
 | Both | L / H / M | Change lighting, hide controls or mute sound |
@@ -25,7 +27,7 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 
 Returning to the viewer places Hori back at the court entrance. The status of the order is retained until you replay or quit.
 
-[Full outfit](preview/Costume.png) · [Travel gear](preview/Satchel.png) · [The river court](preview/RiverCourt.png)
+[Full outfit](preview/Costume.png) · [Crouch](preview/Crouch.png) · [Travel gear](preview/Satchel.png) · [The river court](preview/RiverCourt.png)
 
 ## Edit the character
 
@@ -71,6 +73,13 @@ A successful test prints `River Court failures: 0`. The second test measures foo
 godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/locomotion.gd"
 ```
 
+Check interrupted crouches, foot contact while turning, alternating steps and the quieter sound bank with the two additional tests.
+
+```powershell
+godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/stance.gd"
+godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/stride_audio.gd"
+```
+
 To build the Windows release, install the matching Godot export templates and run these commands.
 
 ```powershell
@@ -79,8 +88,16 @@ godot --headless --path game --export-release "Windows Desktop" "../build/Egypt 
 Copy-Item -Path game/*.txt,CREDITS.md -Destination build
 ```
 
+## Motion and sound
+
+The movement controller layers posture and breathing onto the four Blender clips. After a gait change settles, a two-bone inverse kinematics solver keeps the load-bearing foot anchored to the ground in world space. It gradually releases that constraint at toe-off and limits the correction on sharp turns. Crouch walking uses a shorter stride at 0.86 m/s. The courtyard floor is flat. There is no uneven-ground detector.
+
+The sound controller alternates soles, avoids adjacent sample repeats and varies pitch and level. A separate cloth layer plays before contact and when changing stance. The volume changes are audible to the player and have no AI effects.
+
+The work draws on [Ubisoft La Forge's notes on foot locking](https://www.ubisoft.com/en-us/studio/laforge/news/6xXL85Q3bF2vEj76xmnmIu/introducing-learned-motion-matching), [Audiokinetic's movement audio example](https://www.audiokinetic.com/download/documents/WwiseProjectAdventure_en.pdf#page=73) and [Epic's skin and eye materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/digital-humans?application_version=4.27). This implementation uses Godot animation, spatial audio and materials.
+
 ## Scope and art direction
 
-The viewer uses an in-game camera with portrait lighting and depth of field. The court uses a collision-aware follow camera. The animations are authored on the skeleton. The scarf and kilt use bone deformation, so fabric can intersect the body at the limits of a stride. The hand action has a fixed reach and may miss the exact center of the scroll from an angle.
+The viewer uses an in-game camera with portrait lighting and depth of field. The court uses a collision-aware follow camera. The animations are authored on the skeleton. The hood and mantle use bone deformation, so fabric can intersect the body at the limits of a stride. The hand action has a fixed reach and may miss the exact center of the scroll from an angle.
 
 See [art sources, credits and licenses](CREDITS.md) for the human base, textures, lighting, fonts and software.
