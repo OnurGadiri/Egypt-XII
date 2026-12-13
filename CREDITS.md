@@ -1,0 +1,29 @@
+# Egypt XII · Art and software credits
+
+Hori is a fictional granary courier. His appearance, clothing, tools and mission are artistic interpretations. The story draws on the setting of Joseph's story in Egypt. It makes no claim about the date, dynasty or details of that account.
+
+## Character
+
+Hori's proportions and facial features were shaped in Blender from [MPFB human base data](https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md). The human mesh, morphs and skeletal data are CC0. The rig was adapted for the eyelids and the headcloth. The layered outfit, collar, ornaments, leather bag, papyrus, facial hair geometry and four animation clips were made for this project.
+
+The [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) provide the diffuse skin texture, eyes, brows and lashes. The normal map comes from Mindfront's [natural male skin pack](https://static.makehumancommunity.org/assets/assetpacks/skins02.html). Both sets of art assets are CC0.
+
+The [Egyptian broad collar in The Met collection](https://www.metmuseum.org/art/collection/search/546861) served as a design reference for the rows of coloured beads.
+
+## Materials and lighting
+
+The following textures and sky are from [Poly Haven under CC0](https://polyhaven.com/license).
+
+- [Rough Linen](https://polyhaven.com/a/rough_linen)
+- [Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02)
+- [Red Sandstone Pavement](https://polyhaven.com/a/red_sandstone_pavement)
+- [Sandstone Blocks 04](https://polyhaven.com/a/sandstone_blocks_04)
+- [Kloofendal 48d Partly Cloudy Puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+
+## Sound, type and engine
+
+The wind, sandal steps and delivery chime were synthesized for the prototype. There is no recorded dialogue in this build.
+
+Cinzel by the Cinzel Project Authors and Lato by Łukasz Dziedzic are distributed under the SIL Open Font License. The license files are `Cinzel-LICENSE.txt` and `Lato-LICENSE.txt`.
+
+The game runs on Godot Engine 4.4.1. The engine license and third-party notices are in `Godot-LICENSE.txt` and `Godot-COPYRIGHT.txt`. All four notices are included in the game source and Windows build directory.

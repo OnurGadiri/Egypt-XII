@@ -1,0 +1,97 @@
+extends Control
+var level
+const DISPLAY=preload("res://Cinzel.ttf")
+const BODY=preload("res://Lato.ttf")
+const CREAM=Color("fff3d6")
+const GOLD=Color("e9c07a")
+const DUST=Color("d3c6ae")
+const INK=Color("0d191a")
+var buttons={}
+var hovered=-1
+
+func _ready():
+    mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func shade(rect,axis,stops):
+    var corners=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+    var colors=PackedColorArray([stops[0],stops[axis],stops[1],stops[1-axis]])
+    draw_polygon(corners,colors)
+
+func label(pos,words,px=21,color=CREAM,display=false):
+    draw_string(DISPLAY if display else BODY,pos,words,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
+
+func emblem(center):
+    for s in [-1,1]:
+        for i in 4:
+            var p=center+Vector2(5*s,i*5)
+            draw_line(p,p+Vector2((27-i*5)*s,-11.),GOLD,1.8,true)
+    draw_circle(center+Vector2(0,-8.),6.5,GOLD)
+    draw_line(center+Vector2.UP*3,center+Vector2.DOWN*18,GOLD,2.,true)
+
+func chip(rect,code,words,active=false):
+    buttons[code]=rect
+    var fill=active or code==hovered
+    var col=INK if fill else DUST
+    if fill:draw_rect(rect,GOLD)
+    else:
+        draw_rect(rect,Color(.05,.072,.077,.67))
+        draw_rect(rect,Color(GOLD,.49),false,1.)
+    var w=BODY.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+    label(rect.get_center()+Vector2(-w*.5,6),words,19,col)
+
+func _draw():
+    if not level:return
+    buttons.clear()
+    var dim=size
+    var h=dim.y
+    var w=dim.x
+    if level.walking:
+        shade(Rect2(0,0,w,171),0,[Color(.025,.044,.063,.8),Color(0,0,0,0)])
+        label(Vector2(60,56),"R I V E R    C O U R T",16,GOLD)
+        label(Vector2(60,98),level.task(),29,CREAM,true)
+        shade(Rect2(0,h-119,w,119),0,[Color(0,0,0,0),Color(.018,.03,.041,.86)])
+        label(Vector2(60,h-37),"WASD   Move       Shift   Run       Mouse   Look       Tab   Character       M   Sound       H   Hide controls",20)
+        if level.delivery<2 and not level.cam.is_position_behind(level.destination):
+            var point=level.cam.unproject_position(level.destination+Vector3.UP*2.16)
+            var diamond=PackedVector2Array([point+Vector2.UP*16,point+Vector2.RIGHT*13,point+Vector2.DOWN*16,point+Vector2.LEFT*13,point+Vector2.UP*16])
+            draw_colored_polygon(diamond,Color(.055,.068,.064,.84))
+            draw_polyline(diamond,GOLD,2.,true)
+            draw_circle(point,3.8,GOLD)
+        if not level.notice.is_empty():
+            var msg=level.notice
+            var span=BODY.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
+            draw_rect(Rect2(w*.5-span*.5-27,h-167,span+54,52),Color(.02,.035,.039,.84))
+            label(Vector2(w*.5-span*.5,h-133),msg,23,GOLD)
+        return
+    shade(Rect2(0,0,w*.61,h),1,[Color(.018,.036,.045,.974),Color(.013,.027,.032,.0)])
+    shade(Rect2(0,0,w*.388,h),1,[Color(.008,.017,.027,.65),Color(.013,.027,.032,.0)])
+    shade(Rect2(0,h-176,w,176),0,[Color(0,0,0,0),Color(.01,.019,.025,.85)])
+    emblem(Vector2(106,83))
+    label(Vector2(164,93),"E G Y P T   XII",28,GOLD,true)
+    var y=h*.32
+    label(Vector2(76,y),"C H A R A C T E R     /     0 1",16,GOLD)
+    label(Vector2(71,y+106),"Hori",100,CREAM,true)
+    label(Vector2(77,y+155),"Courier of the Granaries",30)
+    draw_line(Vector2(77,y+184),Vector2(422,y+184),Color(GOLD,.6),1.)
+    draw_colored_polygon(PackedVector2Array([Vector2(77,y+179),Vector2(82,y+184),Vector2(77,y+189),Vector2(72,y+184)]),GOLD)
+    var desc=[["A sealed order travels down the Nile.", "Only Hori knows where it must land."],["Pleated flax, a madder sash and a collar","of blue faience mark his station."],["A papyrus roll sits above his satchel.","The seal must reach the quay intact."]][level.view]
+    for i in 2:label(Vector2(77,y+229+32*i),desc[i],23,DUST)
+    for i in 3:
+        chip(Rect2(77+i*157,h-253,149,46),KEY_1+i,str(i+1)+"    "+level.looks[i],i==level.view)
+    chip(Rect2(77,h-195,231,46),KEY_SPACE,"Space    /    "+level.modes[level.pose])
+    chip(Rect2(316,h-195,224,46),KEY_L,"L    /    "+level.court.hours[level.court.period])
+    chip(Rect2(77,h-131,463,61),KEY_ENTER,"ENTER      Walk the river court     ›",true)
+    label(Vector2(w-470,h-40),"Drag to turn      Scroll to zoom      H   Hide UI",19,CREAM)
+
+func _input(event):
+    if not level or level.walking or not visible:return
+    if event is InputEventMouseMotion or event is InputEventMouseButton:
+        var hit=-1
+        for k in buttons:
+            if buttons[k].has_point(event.position):hit=k
+        if hit!=hovered:
+            hovered=hit
+            queue_redraw()
+        if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and hit!=-1:
+            level.action(hit)
+            get_viewport().set_input_as_handled()

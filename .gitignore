@@ -1,0 +1,7 @@
+/build/
+*.blend[0-9]*
+*.blend@
+/game/.godot/
+*.tmp
+Thumbs.db
+/preview/*.mp4
