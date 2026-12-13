@@ -37,6 +37,17 @@ After saving edits, run the following command from the repository root. The expo
 blender --background --factory-startup art/Hori.blend --python-exit-code 1 --python tools/export_hori.py
 ```
 
+### Rebuilding the walk and run
+
+The walk covers 1.40 m per full cycle and the run covers 2.42 m. Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot.
+
+The optional command below regenerates only the Walk and Run actions in a separate Blender file. It replaces any manual edits to those actions in the output file. Review the new actions before using the exporter above.
+
+```powershell
+New-Item -ItemType Directory -Path build -Force
+blender --background --factory-startup art/Hori.blend --python-exit-code 1 --python tools/animate_hori.py -- "$PWD/build/Hori.blend"
+```
+
 ## Run from source
 
 Use Godot 4.4.1 with the Forward+ renderer. The exported model is included, so Blender is only needed for art changes. Start in the repository root with the Godot executable on your PATH.
@@ -54,7 +65,13 @@ The gameplay test checks the rig, camera modes, lighting, locomotion, pickup dis
 godot --headless --path game --fixed-fps 60 --quit-after 2250 --script "$PWD/tests/river_court.gd"
 ```
 
-A successful test prints `River Court failures: 0`. To build the Windows release, install the matching Godot export templates and run these commands.
+A successful test prints `River Court failures: 0`. The second test measures foot drift during flat contact, checks that both speed changes preserve the step and verifies that collision brings the gait to rest.
+
+```powershell
+godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/locomotion.gd"
+```
+
+To build the Windows release, install the matching Godot export templates and run these commands.
 
 ```powershell
 New-Item -ItemType Directory -Path build -Force

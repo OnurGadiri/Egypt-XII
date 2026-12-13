@@ -31,6 +31,11 @@ var handed_over=false
 var wind=AudioStreamPlayer.new()
 var shoe=AudioStreamPlayer.new()
 var seal=AudioStreamPlayer.new()
+# One complete cycle contains two steps. Distances match tools/animate_hori.py.
+const WALK_STRIDE = 1.40
+const RUN_STRIDE = 2.42
+const WALK_SPEED = 1.40
+const RUN_SPEED = 3.63
 var foot_phase=-1
 var foot_index=0
 const FOOT=[preload("res://sole0.wav"),preload("res://sole1.wav"),preload("res://sole2.wav")]
@@ -47,11 +52,13 @@ func soundscape():
     seal.volume_db=-9.
 
 func cadence(speed):
-    if speed<.22 or animation.current_animation=="Idle":
+    if speed<.08 or animation.current_animation=="Idle":
         foot_phase=-1
         return
     var phase=floori(animation.current_animation_position*2./animation.current_animation_length)
-    if phase!=foot_phase:
+    if foot_phase == -1:
+        foot_phase=phase
+    elif phase!=foot_phase:
         foot_phase=phase
         shoe.pitch_scale=randf_range(.87,1.09)
         foot_index=(foot_index+1)%3
@@ -84,6 +91,7 @@ func update_task():
 func deliver():
     if handling or delivery==2 or hero.position.distance_to(destination)>2.15:return
     handling=true
+    model.rotation.z=0.
     handed_over=false
     hero.velocity=Vector3.ZERO
     notice="Collecting the order" if delivery==0 else "Leaving the order"
@@ -119,6 +127,7 @@ func _ready():
     hero.add_child(model)
     model.position.y=-.002
     animation=model.find_child("AnimationPlayer",true,false)
+    animation.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
     for clip in modes:
         animation.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
     animation.play("Idle")
@@ -188,6 +197,8 @@ func show_view(n):
 
 func explore(on):
     walking=on
+    model.rotation.z=0.
+    foot_phase=-1
     drag=false
     Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
     if on:
@@ -207,8 +218,34 @@ func explore(on):
     hud.queue_redraw()
 
 func play(name):
-    if animation.current_animation!=name:
-        animation.play(name,.19)
+    animation.speed_scale=1.
+    var previous=animation.current_animation
+    if previous==name:return
+    var was_moving=previous=="Walk" or previous=="Run"
+    var moving=name=="Walk" or name=="Run"
+    var phase=.235
+    if was_moving:
+        phase=fposmod(animation.current_animation_position/animation.current_animation_length,1.)
+    animation.play(name,.145 if moving else .16)
+    if moving:
+        # Both clips land the left foot at 0 and the right at half a cycle.
+        animation.seek(phase*animation.current_animation_length,false)
+    else:
+        foot_phase=-1
+
+func locomotion(speed,dt):
+    # Use measured horizontal travel so a wall stops the stride and its sound.
+    # Hysteresis avoids repeated gait changes along a glancing collision.
+    if speed < .08:
+        play("Idle")
+    else:
+        var threshold=1.93 if animation.current_animation=="Run" else 2.32
+        var run=speed>threshold
+        play("Run" if run else "Walk")
+        var stride=RUN_STRIDE if run else WALK_STRIDE
+        animation.speed_scale=speed*animation.current_animation_length/stride
+    animation.advance(dt)
+    cadence(speed)
 
 func action(code):
     if code==KEY_ESCAPE:
@@ -248,8 +285,11 @@ func _unhandled_input(event):
         pitch=clampf(pitch+event.relative.y*.0037,-.23,.89)
 
 func _physics_process(dt):
-    if not walking:return
+    if not walking:
+        animation.advance(dt)
+        return
     if handling:
+        animation.advance(dt)
         # Hand contact is halfway through the one-second clip.
         if not handed_over:
             var to_table=destination-hero.position
@@ -268,16 +308,22 @@ func _physics_process(dt):
     var axis=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
     var fast=Input.is_key_pressed(KEY_SHIFT)
     var dir=axis.normalized().rotated(Vector3.UP,move_heading)
-    var target=dir*(3.63 if fast else 1.4)
-    hero.velocity=hero.velocity.move_toward(target,dt*13.)
-    hero.velocity.y=-.3
-    if axis.length_squared()>.0:
-        hero.rotation.y=lerp_angle(hero.rotation.y,atan2(dir.x,dir.z),1.-exp(-dt*13.))
+    var target=dir*(RUN_SPEED if fast else WALK_SPEED)
+    var planar=Vector3(hero.velocity.x,0.,hero.velocity.z)
+    var braking=target.length_squared()<planar.length_squared() or target.dot(planar)<0.
+    planar=planar.move_toward(target,dt*(12.5 if braking else 9.5))
+    hero.velocity=planar+Vector3.DOWN*.3
     hero.move_and_slide()
+    var actual=hero.get_real_velocity()
+    var speed=Vector2(actual.x,actual.z).length()
+    var lean=0.
+    if axis.length_squared()>0. and speed>.06:
+        var turn=angle_difference(hero.rotation.y,atan2(actual.x,actual.z))
+        hero.rotation.y+=clampf(turn*(1.-exp(-dt*19.)),-13.*dt,13.*dt)
+        lean=-clampf(turn*.23,-.125,.125)*minf(1.,speed/RUN_SPEED)
+    model.rotation.z=lerpf(model.rotation.z,lean,1.-exp(-dt*9.))
     update_task()
-    var speed=hero.get_real_velocity().length()
-    play("Run" if speed>2.14 else "Walk" if speed>.17 else "Idle")
-    cadence(speed)
+    locomotion(speed,dt)
 
 func camera_pose(dt):
     var watching=not walking
