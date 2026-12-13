@@ -90,7 +90,10 @@ func run():
     check(stage.animation.current_animation == "Walk", "Walking")
     check(absf(walked - 1.4) < .01, "Unexpected walk speed")
     key(KEY_SHIFT, true)
-    await travel(18)
+    await travel(7)
+    check(stage.stance.run_scale < .9 and stage.stance.run_scale > .53, "Shorter accelerating stride")
+    await travel(11)
+    check(absf(stage.stance.run_scale-1.) < .01,"Full stride after acceleration")
     check(stage.hero.get_real_velocity().length() > 5.15, "Slow acceleration from walk")
     start = stage.hero.position
     await travel(second)
@@ -100,6 +103,25 @@ func run():
     check(absf(stage.animation.speed_scale - 1.) < .01, "Run cycle does not match ground speed")
     await travel(33)
     check(stage.animation.current_animation == "Run", "Running")
+    var spm: float = 120.*stage.animation.speed_scale/stage.animation.current_animation_length
+    check(absf(spm-180.)<.1, "Running cadence")
+    var reach := [0.,0.]
+    var heel := [0.,0.]
+    var last_wrist := [Vector3.ZERO, Vector3.ZERO]
+    var max_step := 0.
+    for i in 41:
+        await travel(1)
+        for j in 2:
+            var side := "Left" if j == 0 else "Right"
+            var hand := rig.get_bone_global_pose(rig.find_bone(side+"Hand")).origin
+            var foot := rig.get_bone_global_pose(rig.find_bone(side+"Foot")).origin
+            reach[j] = maxf(reach[j],hand.y)
+            heel[j] = maxf(heel[j],foot.y)
+            if i>0: max_step = maxf(max_step,hand.distance_to(last_wrist[j]))
+            last_wrist[j] = hand
+    print("Run at ",snappedf(spm,.1)," steps/min. Peak wrist heights ",reach,", heel heights ",heel)
+    check(minf(heel[0],heel[1])>.41,"Both heels recover")
+    check(absf(reach[0]-reach[1])<.13 and max_step<.18,"Balanced arms and continuous loop")
     key(KEY_SHIFT, false)
     await travel(86)
     check(changes == 2, "Expected two matched gait changes")

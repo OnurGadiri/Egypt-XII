@@ -4,7 +4,9 @@ Hori is an original, fictional traveler. The courtyard is a movement test area. 
 
 ## Character
 
-Hori's proportions and facial features were shaped in Blender from [MPFB human base data](https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md). The human mesh, morphs and skeletal data are CC0. The rig was adapted for the eyelids and the headcloth. The hood, mantle, tunic, leather bag, boots, facial hair geometry and four animation clips were made for this project.
+Hori's proportions and facial features were shaped in Blender from [MPFB human base data](https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md). The human mesh, morphs and skeletal data are CC0. The rig was adapted for the eyelids and the headcloth. The hood, mantle, tunic, leather bag, boots, facial hair geometry and original poses were made for this project.
+
+Hori’s run is adapted from [Carnegie Mellon Graphics Lab, subject 09, take 11](https://mocap.cs.cmu.edu/search.php?subjectnumber=09). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The shipped animation is retargeted to Hori with custom ground contacts, hand poses and timing. The [database terms](https://mocap.cs.cmu.edu/) apply to the capture data.
 
 The [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) provide the diffuse skin texture, eyes, brows and lashes. The normal and specular maps come from Mindfront's [natural male skin pack](https://static.makehumancommunity.org/assets/assetpacks/skins02.html). Both sets of art assets are CC0.
 

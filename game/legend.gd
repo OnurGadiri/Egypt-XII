@@ -52,7 +52,12 @@ func _draw():
         label(Vector2(60,56),"R I V E R    C O U R T",16,GOLD)
         label(Vector2(60,98),level.task(),29,CREAM,true)
         shade(Rect2(0,h-119,w,119),0,[Color(0,0,0,0),Color(.018,.03,.041,.86)])
-        label(Vector2(60,h-37),"WASD   Move      Shift   Run      C   Crouch      Ctrl   Hold low      Mouse   Look      Tab   Character      M   Sound      H   Hide controls",20)
+        var keys="WASD   Move     Shift   Run     Space   Jump     Q   Cover     C   Crouch     Ctrl   Hold low     Mouse   Look     Tab   Character     M   Sound     H   Hide"
+        if level.cover.active:
+            keys="A / D   Sidestep      Q   Leave cover      Mouse   Look      Space   Jump out      Tab   Character"
+            if not level.cover.low:keys+="      C   Crouch"
+        var width=BODY.get_string_size(keys,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+        label(Vector2(60,h-37),keys,mini(20,floori(20.*(w-120.)/width)))
         if level.delivery<2 and not level.cam.is_position_behind(level.destination):
             var point=level.cam.unproject_position(level.destination+Vector3.UP*2.16)
             var diamond=PackedVector2Array([point+Vector2.UP*16,point+Vector2.RIGHT*13,point+Vector2.DOWN*16,point+Vector2.LEFT*13,point+Vector2.UP*16])

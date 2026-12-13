@@ -19,6 +19,9 @@ var bank := 0.
 var arm_weight := 0.
 var drive := 0.
 var previous_speed := 0.
+var run_scale := 1.
+var arm_lag := 0.
+var shoulder_lag := 0.
 var moving_time := 0.
 var gait := ""
 var breath_time := 0.
@@ -65,6 +68,9 @@ func reset():
     arm_weight = 0.
     drive = 0.
     previous_speed = 0.
+    run_scale = 1.
+    arm_lag = 0.
+    shoulder_lag = 0.
 
 func update(dt: float, low: bool, speed: float, turn: float):
     # Spine initiates descent. The hips lead on the way back up.
@@ -91,10 +97,23 @@ func walk_rate(speed: float, phase: float, stride: float, dt: float) -> float:
     var travel := clampf(speed+correction, speed*.3, speed*1.65)
     return travel/(stride*lerpf(1., STRIDE_RATIO, depth))
 
+func run_rate(speed: float, phase: float, stride: float, full_speed: float, dt: float) -> float:
+    # During acceleration a runner uses shorter steps before opening the stride.
+    # Compensate for the changing reach under the supporting ankle.
+    var ratio := clampf(speed/full_speed,.0,1.)
+    var previous := run_scale
+    run_scale = maxf(.53,ratio/(.55+.45*ratio))
+    if gait != "Run": previous = run_scale
+    var ankle_z := .274-fposmod(phase,.5)*stride
+    var correction := ankle_z*(run_scale-previous)/dt
+    return clampf(speed+correction,speed*.57,speed*1.4)/(stride*run_scale)
+
 func change(id: int, orientation: Basis):
-    saved[id] = rig.get_bone_pose(id)
+    # Jump correction can touch the same joint after the stance layer.
+    if not saved.has(id):
+        saved[id] = rig.get_bone_pose(id)
     var parent := rig.get_bone_parent(id)
-    var local := rig.get_bone_global_pose(parent).basis.inverse() * orientation
+    var local := orientation if parent == -1 else rig.get_bone_global_pose(parent).basis.inverse() * orientation
     rig.set_bone_pose_rotation(id, local.orthonormalized().get_rotation_quaternion())
 
 func rotate_from_clip(name: String, tilt: float, yaw: float, roll: float, base: Dictionary):
@@ -105,6 +124,7 @@ func apply_pose(dt: float, animation: AnimationPlayer, in_world: bool):
     # Change track width one leg at a time, only while that sandal is airborne.
     var walking := animation.current_animation == "Walk"
     var running := animation.current_animation == "Run"
+    if not running or not in_world: run_scale = 1.
     var moving := walking or running
     var phase := animation.current_animation_position/animation.current_animation_length if moving else 0.
     if gait != animation.current_animation or not in_world:
@@ -126,7 +146,12 @@ func apply_pose(dt: float, animation: AnimationPlayer, in_world: bool):
             change(lids,Basis(axis,blink*.445)*rig.get_bone_global_pose(lids).basis)
     # Shoulders lag behind the hips. Shorten arm travel when moving down low.
     residual = lerpf(residual, sin(step-.38) if walking else 0., 1.-exp(-dt*19.))
-    var weight := .021*residual
+    # Arms and shoulder girdle settle after a turn or a hard stop.
+    var effort := smoothstep(1.7,5.2,previous_speed) if in_world else 0.
+    arm_lag = lerpf(arm_lag,bend,1.-exp(-dt*6.))
+    shoulder_lag = lerpf(shoulder_lag,bank,1.-exp(-dt*8.))
+    var trail := bank-shoulder_lag
+    var weight := .021*residual+effort*(.22*trail+.015*sin(breath_time*1.77))
     var breath := .011*sin(breath_time*2.14) + .004*sin(breath_time*3.57)
     var adjusting := false
     for i in legs.size():
@@ -138,7 +163,7 @@ func apply_pose(dt: float, animation: AnimationPlayer, in_world: bool):
     var base := {}
     for name in ["Spine","Spine1","Spine2","Neck","Head","Scarf","LeftArm","RightArm","LeftForeArm","RightForeArm"]:
         base[name] = rig.get_bone_global_pose(bones[name]).basis
-    if depth > 0. or adjusting or plant:
+    if depth > 0. or adjusting or plant or run_scale < .9999:
         var hips: int = bones.Hips
         saved[hips] = rig.get_bone_pose(hips)
         var origin := rig.get_bone_pose_position(hips)
@@ -164,20 +189,20 @@ func apply_pose(dt: float, animation: AnimationPlayer, in_world: bool):
         var lead := sign_x * arm_weight
         var swing := sign_x * cos(step+.13) if walking else 0.
         var guard := swing*(.062 + .154*arm_weight)
-        var follow := .036*sign_x*residual
-        rotate_from_clip(side+"Arm", .25*arm_weight+.42*bend-.084*lead-guard+follow, .39*look, bank+.16*lead, base)
-        rotate_from_clip(side+"ForeArm", -.626*arm_weight+.27*bend-.1*lead-guard-.04+follow*.53, .39*look-.14*lead, bank, base)
+        var follow := .036*sign_x*residual+.56*(arm_lag-bend)-.52*sign_x*trail
+        rotate_from_clip(side+"Arm", .25*arm_weight+.42*bend-.084*lead-guard+follow, .39*look, bank+.16*lead-.67*trail, base)
+        rotate_from_clip(side+"ForeArm", -.626*arm_weight+.27*bend-.1*lead-guard-.04+follow*.53, .39*look-.14*lead, bank-trail, base)
         if arm_weight > .001:
-            relax_hand(side+"Hand", sign_x)
+            relax_hand(side+"Hand", sign_x, arm_weight)
 
-func relax_hand(hand: String, side: float):
+func relax_hand(hand: String, side: float, amount: float):
     # The knuckle line supplies a hinge even when the wrist turns.
     var edge: Vector3 = rig.get_bone_rest(bones[hand+"Index1"]).origin - rig.get_bone_rest(bones[hand+"Pinky1"]).origin
     var hinge := (rig.get_bone_global_pose(bones[hand]).basis * edge).normalized()
     for digit in ["Index", "Middle", "Ring", "Pinky"]:
         for joint in range(1, 4):
             var id: int = bones[hand+digit+str(joint)]
-            var curl := -.19*side*arm_weight*(.63 if digit=="Index" else 1.)
+            var curl := -.19*side*amount*(.63 if digit=="Index" else 1.)
             change(id, Basis(hinge, curl)*rig.get_bone_global_pose(id).basis)
 
 func solve_leg(leg: Dictionary, ankle: Transform3D, phase: float, running: bool, plant: bool):
@@ -192,11 +217,21 @@ func solve_leg(leg: Dictionary, ankle: Transform3D, phase: float, running: bool,
     target.z = rest_z + stride*lerpf(1., STRIDE_RATIO, depth) + roll_offset(angle)
     target.x += leg.sign * maxf(0., .147-absf(target.x))*.49*leg.width
     target.y += sole_height(angle)-sole_height(pitch)
+    if running and run_scale < 1.:
+        target.z = (target.z-roll_offset(angle))*run_scale+roll_offset(angle)
+        var floor_y := sole_height(angle)+.002
+        target.y = lerpf(floor_y,target.y,.15+.85*run_scale)
+    if running and plant:
+        # Cancel residual toe pitch between the baked samples while the
+        # whole sole carries weight. Ease back to the toe roll at push-off.
+        var flat_weight := smoothstep(.015,.065,phase)*(1.-smoothstep(.158,.206,phase))
+        angle = lerpf(angle,0.,flat_weight)
+        target.y = lerpf(target.y,.089,flat_weight)
     if depth > 0.:
         target.y = maxf(target.y, sole_height(angle)+.002)
     # Cache the load-bearing point in world space as the pelvis turns around it.
     # Release it gradually towards toe-off. Limit correction during sharp pivots.
-    var release := .265 if running else .60
+    var release := .25 if running else .60
     if plant and phase < release:
         var flat := (phase >= .065 and phase <= .158) if running else (phase >= .115 and phase <= .365)
         var pivot := Vector3(0., 0., 0. if flat else roll_offset(angle))
@@ -209,6 +244,10 @@ func solve_leg(leg: Dictionary, ankle: Transform3D, phase: float, running: bool,
         target += rig.global_transform.basis.inverse() * error.limit_length(.085) * alpha
     else:
         leg.erase("anchor")
+    var foot_rotation: Basis = ankle.basis * leg.rest.inverse()
+    reach_foot(leg, target, foot_rotation * Basis(Vector3.RIGHT, angle-pitch) * leg.rest)
+
+func reach_foot(leg: Dictionary, target: Vector3, orientation: Basis):
     var upper := rig.get_bone_global_pose(leg.thigh)
     var reach := target-upper.origin
     var axis := reach.normalized()
@@ -223,8 +262,7 @@ func solve_leg(leg: Dictionary, ankle: Transform3D, phase: float, running: bool,
     var lower := rig.get_bone_global_pose(leg.shin)
     var shin_dir := lower.basis * rig.get_bone_rest(leg.foot).origin
     change(leg.shin, Basis(Quaternion(shin_dir.normalized(), (axis*length-knee).normalized()))*lower.basis)
-    var foot_rotation: Basis = ankle.basis * leg.rest.inverse()
-    change(leg.foot, foot_rotation * Basis(Vector3.RIGHT, angle-pitch) * leg.rest)
+    change(leg.foot, orientation)
 
 func sole_height(angle: float) -> float:
     var c := cos(angle)
@@ -235,3 +273,11 @@ func roll_offset(angle: float) -> float:
     var pivot := -.074 if angle < 0. else .228
     var height := .087 if angle < 0. else .081
     return pivot*(1.-cos(angle)) + height*sin(angle)
+
+func aim_limb(bone: String, child: String, angle: float, lateral: float, weight: float):
+    var id: int = bones[bone]
+    var basis := rig.get_bone_global_pose(id).basis
+    var direction := basis * rig.get_bone_rest(bones[child]).origin
+    var aim := Vector3(lateral,-cos(angle),sin(angle)).normalized()
+    var delta := Quaternion(direction.normalized(),aim)
+    change(id,Basis(Quaternion.IDENTITY.slerp(delta,weight))*basis)

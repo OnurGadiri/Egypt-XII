@@ -60,3 +60,11 @@ func update_motion(rig: Skeleton3D, legs: Array, cycle: float, speed: float, dep
         play()
         contacts += 1
     last_side = side
+
+func jump_contact(at: Vector3, landing: bool, impact: float, depth: float):
+    global_position = at
+    stream = variant(SOFT, 1) if depth > .5 or not landing else variant(STONE, 0)
+    volume_db = (-12. + 6.*impact if landing else -12.) - depth*5.
+    pitch_scale = (1.-.14*impact if landing else 1.035) + randf_range(-.025,.025)
+    play()
+    rustle(at+Vector3.UP*.83, -18. if landing else -20.)

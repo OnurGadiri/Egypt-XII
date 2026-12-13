@@ -46,7 +46,7 @@ func block(pos,size,material,solid=false):
     var geom=BoxMesh.new()
     geom.size=size
     var obj=place(geom,pos,material)
-    if solid: barrier(pos,size)
+    if solid: barrier(pos,size,pos.y>0.)
     return obj
 
 func roundel(pos,r1,r2,h,material):
@@ -57,7 +57,7 @@ func roundel(pos,r1,r2,h,material):
     geom.radial_segments=30
     return place(geom,pos,material)
 
-func barrier(pos,size):
+func barrier(pos,size,cover=false):
     var b=StaticBody3D.new()
     var shape=CollisionShape3D.new()
     shape.shape=BoxShape3D.new()
@@ -65,6 +65,7 @@ func barrier(pos,size):
     b.position=pos
     b.add_child(shape)
     add_child(b)
+    if cover:b.add_to_group("cover")
 
 func pillar(p):
     roundel(p+Vector3.UP*.145,.887,.79,.29,dark)
@@ -76,7 +77,7 @@ func pillar(p):
     roundel(p+Vector3.UP*5.55,.926,.926,.13,blue)
     roundel(p+Vector3.UP*5.67,.964,.956,.098,gilding)
     block(p+Vector3.UP*5.84,Vector3(1.78,.28,1.78),stone)
-    barrier(p+Vector3.UP*3.,Vector3(1.42,6.,1.42))
+    barrier(p+Vector3.UP*3.,Vector3(1.42,6.,1.42),true)
 
 func sail(p,angle):
     var mat=surface("edd4a3")
@@ -277,7 +278,7 @@ func furnish(points):
         block(center+Vector3.UP*.93,Vector3(2.22,.14,1.05),dark)
         for x in [-.84,.84]:
             block(center+Vector3(x,.48,0),Vector3(.265,.96,.91),stone)
-        barrier(center+Vector3.UP*.54,Vector3(2.22,1.08,1.05))
+        barrier(center+Vector3.UP*.54,Vector3(2.22,1.08,1.05),true)
         block(center+Vector3.UP*1.014,Vector3(1.02,.032,.88),blue)
         for i in 6:
             var log=roundel(center+Vector3(-.36+i*.15,1.096,0),.069,.069,.62,stone)

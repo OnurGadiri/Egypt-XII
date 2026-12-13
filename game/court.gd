@@ -6,6 +6,8 @@ var hero=CharacterBody3D.new()
 var model
 var animation
 var stance
+var cover=preload("res://hero/cover.gd").new()
+var jump=preload("res://hero/jump.gd").new()
 const LOW_SPEED = .86
 var cam=Camera3D.new()
 var lens=CameraAttributesPractical.new()
@@ -35,9 +37,9 @@ var shoe=preload("res://hero/footsteps.gd").new()
 var seal=AudioStreamPlayer.new()
 # One complete cycle contains two steps. Distances match tools/animate_hori.py.
 const WALK_STRIDE = 1.40
-const RUN_STRIDE = 3.12
 const WALK_SPEED = 1.40
 const RUN_SPEED = 5.20
+const RUN_STRIDE = RUN_SPEED * 20. / 30.
 const SPRINT_ACCELERATION = 15.6
 const SPRINT_BRAKING = 22.4
 var foot_phase=-1
@@ -68,7 +70,11 @@ func task():
     return ["Collect the sealed order","Carry the order to the quay","Dispatch delivered"][delivery]
 
 func update_task():
-    if delivery==2:
+    if cover.active:
+        notice="Low cover" if cover.low or wants_low() else "In cover"
+    elif cover.unavailable>0.:
+        notice="Move closer to a wall, column or desk"
+    elif delivery==2:
         notice="Order delivered    ·    R   Replay route"
     else:
         var dist=hero.position.distance_to(destination)
@@ -82,6 +88,7 @@ func update_task():
     hud.queue_redraw()
 
 func deliver():
+    if cover.active or cover.pending or jump.state!=jump.GROUND or jump.queued>0.:return
     if handling or delivery==2 or hero.position.distance_to(destination)>2.15:return
     stance.latched=false
     handling=true
@@ -199,6 +206,8 @@ func show_view(n):
     range_factor=1.
 
 func explore(on):
+    cover.reset()
+    jump.reset()
     stance.reset()
     walking=on
     model.rotation.z=0.
@@ -250,18 +259,32 @@ func locomotion(speed,dt):
         var run=speed>threshold
         play("Run" if run else "Walk")
         var duration=animation.current_animation_length
+        if jump.touched_down:
+            animation.seek(0. if jump.lead>0. else duration*.5,false)
+        var phase=animation.current_animation_position/duration
         if run:
-            animation.speed_scale=speed*duration/RUN_STRIDE
+            animation.speed_scale=duration*stance.run_rate(speed,phase,RUN_STRIDE,RUN_SPEED,dt)
         else:
-            var phase=animation.current_animation_position/duration
             animation.speed_scale=duration*stance.walk_rate(speed,phase,WALK_STRIDE,dt)
     advance_pose(dt)
-    cadence(speed)
+    jump.pose(stance)
+    cover.pose(stance)
+    if jump.launched or jump.touched_down:
+        var side=0 if jump.lead>0. else 1
+        if jump.launched:side=1-side
+        var foot=stance.rig.get_bone_global_pose(stance.legs[side].foot)
+        shoe.jump_contact(stance.rig.global_transform*foot.origin,jump.touched_down,jump.impact,jump.low)
+    if jump.state==jump.GROUND or (jump.state==jump.LAND and jump.age>.095):
+        cadence(speed)
+    else:
+        foot_phase=-1
+        shoe.last_side=-1
+        shoe.cloth_phase=-1
 
 func advance_pose(dt):
     stance.restore()
-    animation.advance(dt)
-    stance.apply_pose(dt,animation,walking and not handling)
+    animation.advance(0. if jump.touched_down else dt)
+    stance.apply_pose(dt,animation,walking and not handling and jump.state==jump.GROUND)
 
 func wants_low():
     return stance.latched or Input.is_key_pressed(KEY_CTRL)
@@ -275,6 +298,12 @@ func action(code):
         get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
     if not handling and code==KEY_C:
         stance.latched=not stance.latched
+    if walking and not handling:
+        if code==KEY_Q and jump.state==jump.GROUND and jump.queued<=0.:
+            cover.toggle()
+        if code==KEY_SPACE:
+            cover.leave()
+            jump.request()
     if walking and code==KEY_E:deliver()
     if walking and not handling and delivery==2 and code==KEY_R:
         delivery=0
@@ -338,6 +367,26 @@ func _physics_process(dt):
             play("Idle")
         return
     var axis=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
+    var was_in_cover=cover.active
+    cover.tick(hero,move_heading,jump.state==jump.GROUND and jump.queued<=0.,dt)
+    if cover.active:
+        if not was_in_cover:
+            foot_phase=-1
+            shoe.last_side=-1
+            shoe.cloth_phase=-1
+            shoe.rustle(hero.global_position+Vector3.UP,-19.)
+        var yaw=atan2(cover.normal.x,cover.normal.z)
+        move_heading=yaw+clampf(angle_difference(yaw,move_heading),-1.19,1.19)
+        var duck=cover.low or wants_low()
+        var lateral=cover.move(hero,axis.x,duck,dt)
+        stance.update(dt,duck,lateral,0.)
+        play("Idle")
+        advance_pose(dt)
+        cover.pose(stance)
+        shoe.update_motion(stance.rig,stance.legs,cover.cycle,lateral,stance.depth,lateral>.06)
+        foot_phase=shoe.last_side
+        update_task()
+        return
     var low=wants_low()
     var fast=Input.is_key_pressed(KEY_SHIFT) and not low and stance.depth<.1
     var dir=axis.normalized().rotated(Vector3.UP,move_heading)
@@ -349,12 +398,11 @@ func _physics_process(dt):
     if current_speed>WALK_SPEED+.01 or (fast and not braking):
         acceleration=SPRINT_BRAKING if braking else SPRINT_ACCELERATION
     planar=planar.move_toward(target,dt*acceleration)
-    hero.velocity=planar+Vector3.DOWN*.3
-    hero.move_and_slide()
+    jump.move(hero,target,planar,dt,stance.depth,animation)
     var actual=hero.get_real_velocity()
     var speed=Vector2(actual.x,actual.z).length()
     var turn=0.
-    if axis.length_squared()>0. and speed>.06:
+    if jump.state!=jump.FLIGHT and axis.length_squared()>0. and speed>.06:
         turn=angle_difference(hero.rotation.y,atan2(actual.x,actual.z))
         hero.rotation.y+=clampf(turn*(1.-exp(-dt*19.)),-13.*dt,13.*dt)
     stance.update(dt,low and speed<2.,speed,turn)
@@ -369,6 +417,9 @@ func camera_pose(dt):
     if watching: high=lerpf(high,1.7,clampf((1.-range_factor)*2.19,0.,1.))
     tracking=tracking.lerp(hero.position,1.-exp(-14.*dt)) if walking else hero.position
     high-=stance.depth*([.424,.216,.34][view] if watching else .36)
+    if walking:
+        # Let the player rise within the frame while the camera follows the arc.
+        high-=.28*jump.lift+cover.blend*(.14+.20*stance.depth)
     var focus=tracking+Vector3.UP*high
     if watching and view==0:
         focus+=Vector3.FORWARD*(-.139*stance.chest+.035*stance.depth)

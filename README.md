@@ -16,6 +16,9 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 | Viewer | Drag or left / right arrows | Orbit Hori |
 | Viewer | Space | Cycle through idle, walk and run |
 | Court | WASD, mouse, Shift | Move, look and run |
+| Court | Q | Take or leave cover near a wall, column or desk |
+| Cover | A / D | Sidestep left or right along the surface |
+| Court | Space | Jump from standing, walking, running or crouching |
 | Court | E | Collect or deliver the order |
 | Court | R | Replay after delivery |
 | Both | C | Toggle crouch |
@@ -25,9 +28,13 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 | Both | L / H / M | Change lighting, hide controls or mute sound |
 | Both | F11 / Esc | Toggle fullscreen or go back. Esc exits from the viewer |
 
+Press **Q** within about 1.2 m of a supported surface. Hori turns his back to it and stops at the edge when sidestepping. Behind low cover he drops to one knee at rest. At tall cover, use **C** or hold **Ctrl** to duck. **Space** jumps out of cover. Press **Q** to leave before using **E** at a desk.
+
+Tap **Space** once for each jump. Take a running start to clear more distance. Releasing movement in the air preserves momentum, with limited steering until landing. Jumping from a crouch gives a lower, quieter hop. You can time a second press just before landing for another jump after Hori absorbs the impact.
+
 Returning to the viewer places Hori back at the court entrance. The status of the order is retained until you replay or quit.
 
-[Full outfit](preview/Costume.png) · [Crouch](preview/Crouch.png) · [Travel gear](preview/Satchel.png) · [The river court](preview/RiverCourt.png)
+[Full outfit](preview/Costume.png) · [Crouch](preview/Crouch.png) · [Standing cover](preview/Column-Cover.png) · [Travel gear](preview/Satchel.png) · [The river court](preview/RiverCourt.png)
 
 ## Edit the character
 
@@ -41,14 +48,15 @@ blender --background --factory-startup art/Hori.blend --python-exit-code 1 --pyt
 
 ### Rebuilding the walk and run
 
-Hori walks at 1.40 m/s. Hold **Shift** while moving to run at 5.20 m/s. A walk cycle covers 1.40 m in one second and a run cycle covers 3.12 m in 0.60 seconds. Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot.
+Hori walks at 1.40 m/s. Hold **Shift** while moving to run at 5.20 m/s. A walk cycle covers 1.40 m in one second and a run cycle covers about 3.47 m in two thirds of a second (180 steps per minute). Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot. The run shortens the step during acceleration, then lets the heel rise under the thigh and the foot sweep back into contact at full speed.
 
-The optional command below regenerates only the Walk and Run actions in a separate Blender file. It replaces any manual edits to those actions in the output file. Review the new actions before using the exporter above.
+The project includes the finished animation. To rebuild it, save the [subject 09 skeleton](https://mocap.cs.cmu.edu/subjects/09/09.asf) and [running take 09_11](https://mocap.cs.cmu.edu/subjects/09/09_11.amc) together in `build`. The script retargets a pair of steps from this capture and writes a separate Blender file. Keep the raw capture files out of the distribution.
 
 ```powershell
-New-Item -ItemType Directory -Path build -Force
-blender --background --factory-startup art/Hori.blend --python-exit-code 1 --python tools/animate_hori.py -- "$PWD/build/Hori.blend"
+blender --background --factory-startup art/Hori.blend --python-exit-code 1 --python tools/animate_hori.py -- "$PWD/build/Hori.blend" --run-only --take "$PWD/build/09_11.amc"
 ```
+
+Omit `--run-only` to regenerate Walk too. Omit both `--run-only` and `--take` with its path to rebuild Walk alone. Review the resulting file before exporting it.
 
 ## Run from source
 
@@ -71,6 +79,18 @@ A successful test prints `River Court failures: 0`. The second test measures foo
 
 ```powershell
 godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/locomotion.gd"
+```
+
+Check high and low cover, sidesteps, edge stops, and leaving cover by jumping or switching modes.
+
+```powershell
+godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/cover.gd"
+```
+
+Check jump height and distance, foot contact, airborne input, low ceilings and returning to the viewer.
+
+```powershell
+godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/jump.gd"
 ```
 
 Check interrupted crouches, foot contact while turning, alternating steps and the quieter sound bank with the two additional tests.
