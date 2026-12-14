@@ -6,6 +6,10 @@ var hero=CharacterBody3D.new()
 var model
 var animation
 var stance
+var transfer=preload("res://hero/cover_run.gd").new()
+var camera_peek=0.
+var camera_cross=0.
+var camera_rise=0.
 var cover=preload("res://hero/cover.gd").new()
 var jump=preload("res://hero/jump.gd").new()
 const LOW_SPEED = .86
@@ -70,7 +74,13 @@ func task():
     return ["Collect the sealed order","Carry the order to the quay","Dispatch delivered"][delivery]
 
 func update_task():
-    if cover.active:
+    if transfer.active:
+        notice="Moving to cover"
+    elif transfer.blocked>0.:
+        notice="Cover move unavailable"
+    elif cover.active and absf(cover.peek)>.3:
+        notice="Peeking    ·    Release to pull back"
+    elif cover.active:
         notice="Low cover" if cover.low or wants_low() else "In cover"
     elif cover.unavailable>0.:
         notice="Move closer to a wall, column or desk"
@@ -88,7 +98,7 @@ func update_task():
     hud.queue_redraw()
 
 func deliver():
-    if cover.active or cover.pending or jump.state!=jump.GROUND or jump.queued>0.:return
+    if transfer.active or cover.active or cover.pending or jump.state!=jump.GROUND or jump.queued>0.:return
     if handling or delivery==2 or hero.position.distance_to(destination)>2.15:return
     stance.latched=false
     handling=true
@@ -206,6 +216,10 @@ func show_view(n):
     range_factor=1.
 
 func explore(on):
+    transfer.reset()
+    camera_peek=0.
+    camera_cross=0.
+    camera_rise=0.
     cover.reset()
     jump.reset()
     stance.reset()
@@ -296,9 +310,13 @@ func action(code):
         return
     if code==KEY_F11:
         get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
+    if transfer.active and code in [KEY_Q,KEY_SPACE]:
+        transfer.reset()
+        return
     if not handling and code==KEY_C:
         stance.latched=not stance.latched
     if walking and not handling:
+        if code==KEY_F and cover.active:transfer.requested=true
         if code==KEY_Q and jump.state==jump.GROUND and jump.queued<=0.:
             cover.toggle()
         if code==KEY_SPACE:
@@ -369,6 +387,20 @@ func _physics_process(dt):
     var axis=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
     var was_in_cover=cover.active
     cover.tick(hero,move_heading,jump.state==jump.GROUND and jump.queued<=0.,dt)
+    transfer.update(hero,cover,move_heading,dt)
+    var dash=(1. if transfer.low_start or wants_low() else .74) if transfer.active else 0.
+    stance.crossing=move_toward(stance.crossing,dash,dt*4.6)
+    if transfer.active:
+        if was_in_cover:shoe.rustle(hero.global_position+Vector3.UP,-18.)
+        var before=hero.rotation.y
+        var crossing_speed=transfer.move(hero,cover,dt)
+        stance.update(dt,false,crossing_speed,angle_difference(before,hero.rotation.y))
+        if cover.active:
+            shoe.rustle(hero.global_position+Vector3.UP,-17.)
+            crossing_speed=0.
+        locomotion(crossing_speed,dt)
+        update_task()
+        return
     if cover.active:
         if not was_in_cover:
             foot_phase=-1
@@ -412,24 +444,35 @@ func _physics_process(dt):
 func camera_pose(dt):
     var watching=not walking
     var yaw=orbit if watching else move_heading
+    var elevation=pitch
     var dist=[1.51,3.48,2.28][view]*range_factor if watching else chase_dist
     var high=([1.512,.957,1.214][view] if watching else 1.34)
     if watching: high=lerpf(high,1.7,clampf((1.-range_factor)*2.19,0.,1.))
     tracking=tracking.lerp(hero.position,1.-exp(-14.*dt)) if walking else hero.position
     high-=stance.depth*([.424,.216,.34][view] if watching else .36)
     if walking:
+        camera_peek=lerpf(camera_peek,cover.lean_amount(),1.-exp(-dt*15.))
+        camera_cross=lerpf(camera_cross,transfer.camera_side,1.-exp(-dt*7.))
+        # Ease over the desk and its lamps as Hori clears the low wall.
+        var rise=1. if transfer.active and transfer.low_start else 0.
+        camera_rise=lerpf(camera_rise,rise,1.-exp(-dt*4.6))
+        elevation=lerpf(pitch,maxf(pitch,.66),camera_rise)
+        dist=lerpf(dist,minf(dist,3.12),camera_rise)
+        var extent=absf(camera_peek)
+        dist=lerpf(dist,minf(2.75,dist),extent)
+        high+=(.115+.24*stance.depth)*extent-.09*stance.crossing
         # Let the player rise within the frame while the camera follows the arc.
         high-=.28*jump.lift+cover.blend*(.14+.20*stance.depth)
     var focus=tracking+Vector3.UP*high
     if watching and view==0:
         focus+=Vector3.FORWARD*(-.139*stance.chest+.035*stance.depth)
-    var offset=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+    var offset=Vector3(sin(yaw)*cos(elevation),sin(elevation),cos(yaw)*cos(elevation))
     var right=Vector3(cos(yaw),0,-sin(yaw))
     var aim=focus
     cam.fov=[32.,36.,37.][view] if watching else 54.
     if watching and show_info:aim-=right*dist*.164
     if walking:
-        aim+=right*.31
+        aim+=right*(.31*(1.-absf(camera_peek))+.36*camera_cross)+cover.tangent*.88*camera_peek
         var ray=PhysicsRayQueryParameters3D.create(aim,aim+offset*dist)
         ray.exclude=[hero.get_rid()]
         var hit=get_world_3d().direct_space_state.intersect_ray(ray)

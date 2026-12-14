@@ -53,15 +53,30 @@ func _draw():
         label(Vector2(60,98),level.task(),29,CREAM,true)
         shade(Rect2(0,h-119,w,119),0,[Color(0,0,0,0),Color(.018,.03,.041,.86)])
         var keys="WASD   Move     Shift   Run     Space   Jump     Q   Cover     C   Crouch     Ctrl   Hold low     Mouse   Look     Tab   Character     M   Sound     H   Hide"
-        if level.cover.active:
-            keys="A / D   Sidestep      Q   Leave cover      Mouse   Look      Space   Jump out      Tab   Character"
+        if level.transfer.active:
+            keys="Q   Cancel move      Mouse   Look"
+        elif level.cover.active:
+            keys="A / D   Sidestep · Hold at edge to peek      F   Move to cover      Q   Leave      Mouse   Look      Space   Jump out"
             if not level.cover.low:keys+="      C   Crouch"
         var width=BODY.get_string_size(keys,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
         label(Vector2(60,h-37),keys,mini(20,floori(20.*(w-120.)/width)))
-        if level.delivery<2 and not level.cam.is_position_behind(level.destination):
+        if level.cover.active and not level.transfer.target.is_empty():
+            var goal=level.transfer.target.goal+Vector3.UP*1.32
+            if not level.cam.is_position_behind(goal):
+                var screen=level.cam.unproject_position(goal)
+                var at=Vector2(clampf(screen.x,104.,w-104.),clampf(screen.y,162.,h-226.))
+                var meters=roundi(level.hero.global_position.distance_to(level.transfer.target.goal))
+                var msg="F   %d m" % meters
+                draw_line(at+Vector2.DOWN*17,at+Vector2.DOWN*33,GOLD,2.,true)
+                draw_circle(at+Vector2.DOWN*34,4.,GOLD)
+                draw_rect(Rect2(at-Vector2(49,18),Vector2(98,36)),Color(.025,.04,.045,.9))
+                draw_rect(Rect2(at-Vector2(49,18),Vector2(98,36)),GOLD,false,1.4)
+                label(at+Vector2(-30,7),msg,20,GOLD)
+        elif not level.transfer.active and not level.cover.active and level.delivery<2 and level.cam.is_position_in_frustum(level.destination+Vector3.UP*2.16):
             var point=level.cam.unproject_position(level.destination+Vector3.UP*2.16)
-            var diamond=PackedVector2Array([point+Vector2.UP*16,point+Vector2.RIGHT*13,point+Vector2.DOWN*16,point+Vector2.LEFT*13,point+Vector2.UP*16])
+            var diamond=PackedVector2Array([point+Vector2.UP*16,point+Vector2.RIGHT*13,point+Vector2.DOWN*16,point+Vector2.LEFT*13])
             draw_colored_polygon(diamond,Color(.055,.068,.064,.84))
+            diamond.append(diamond[0])
             draw_polyline(diamond,GOLD,2.,true)
             draw_circle(point,3.8,GOLD)
         if not level.notice.is_empty():

@@ -244,6 +244,15 @@ func urn(at,s):
     add_child(pot)
     pot.position=at
     pot.scale=Vector3.ONE*s
+    # An urn can occupy the landing spot beside a desk or column.
+    var obstacle=StaticBody3D.new()
+    var collision=CollisionShape3D.new()
+    collision.shape=CylinderShape3D.new()
+    collision.shape.radius=.25*s
+    collision.shape.height=.92*s
+    obstacle.position=at+Vector3.UP*.46*s
+    obstacle.add_child(collision)
+    add_child(obstacle)
     for row in [[.0,.119,.22,.21],[.21,.22,.267,.29],[.5,.267,.22,.14],[.64,.22,.118,.115],[.755,.118,.118,.086],[.841,.139,.139,.035]]:
         var shape=CylinderMesh.new()
         shape.bottom_radius=row[1]

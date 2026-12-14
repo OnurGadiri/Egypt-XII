@@ -17,7 +17,9 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 | Viewer | Space | Cycle through idle, walk and run |
 | Court | WASD, mouse, Shift | Move, look and run |
 | Court | Q | Take or leave cover near a wall, column or desk |
-| Cover | A / D | Sidestep left or right along the surface |
+| Cover | A / D | Sidestep, then hold at an open corner to peek. Release to pull back. |
+| Cover | Mouse, F | Look toward another surface and press F to move to the marked spot |
+| Crossing | Q | Cancel the move and return to free movement |
 | Court | Space | Jump from standing, walking, running or crouching |
 | Court | E | Collect or deliver the order |
 | Court | R | Replay after delivery |
@@ -29,6 +31,8 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 | Both | F11 / Esc | Toggle fullscreen or go back. Esc exits from the viewer |
 
 Press **Q** within about 1.2 m of a supported surface. Hori turns his back to it and stops at the edge when sidestepping. Behind low cover he drops to one knee at rest. At tall cover, use **C** or hold **Ctrl** to duck. **Space** jumps out of cover. Press **Q** to leave before using **E** at a desk.
+
+For a cover run, look toward a nearby column, wall or desk. The **F** marker shows the selected landing spot and its distance. Hori follows a checked route around the current obstacle, then turns into cover. He kneels automatically at a low destination. The search uses the courtyard's box-shaped cover faces within 9 m on the same level. If there is no clear route, Hori stays put.
 
 Tap **Space** once for each jump. Take a running start to clear more distance. Releasing movement in the air preserves momentum, with limited steering until landing. Jumping from a crouch gives a lower, quieter hop. You can time a second press just before landing for another jump after Hori absorbs the impact.
 
@@ -81,10 +85,11 @@ A successful test prints `River Court failures: 0`. The second test measures foo
 godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/locomotion.gd"
 ```
 
-Check high and low cover, sidesteps, edge stops, and leaving cover by jumping or switching modes.
+Check high and low cover, sidesteps, peeking from either edge, camera selection, route clearance, cancellation and switching modes.
 
 ```powershell
 godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/cover.gd"
+godot --headless --path game --fixed-fps 60 --quit-after 2250 --script "$PWD/tests/cover_route.gd"
 ```
 
 Check jump height and distance, foot contact, airborne input, low ceilings and returning to the viewer.

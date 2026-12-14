@@ -20,6 +20,7 @@ var arm_weight := 0.
 var drive := 0.
 var previous_speed := 0.
 var run_scale := 1.
+var crossing := 0.
 var arm_lag := 0.
 var shoulder_lag := 0.
 var moving_time := 0.
@@ -69,6 +70,7 @@ func reset():
     drive = 0.
     previous_speed = 0.
     run_scale = 1.
+    crossing = 0.
     arm_lag = 0.
     shoulder_lag = 0.
 
@@ -163,7 +165,7 @@ func apply_pose(dt: float, animation: AnimationPlayer, in_world: bool):
     var base := {}
     for name in ["Spine","Spine1","Spine2","Neck","Head","Scarf","LeftArm","RightArm","LeftForeArm","RightForeArm"]:
         base[name] = rig.get_bone_global_pose(bones[name]).basis
-    if depth > 0. or adjusting or plant or run_scale < .9999:
+    if depth > 0. or adjusting or plant or run_scale < .9999 or crossing > 0.:
         var hips: int = bones.Hips
         saved[hips] = rig.get_bone_pose(hips)
         var origin := rig.get_bone_pose_position(hips)
@@ -172,10 +174,12 @@ func apply_pose(dt: float, animation: AnimationPlayer, in_world: bool):
             feet.append(rig.get_bone_global_pose(leg.foot))
         # Drop the pelvis and shift it back. Keep some vertical motion on each step.
         var low := Vector3(origin.x*1.32-.012, .706 + (origin.y-1.035)*.52, origin.z-.162+.045*drive)
-        rig.set_bone_pose_position(hips, origin.lerp(low, depth))
+        # Stay compact during the crossing without moving either planted ankle.
+        var dip := .076*crossing*(1.-depth)
+        rig.set_bone_pose_position(hips,origin.lerp(low,depth)-Vector3.UP*dip)
         for i in legs.size():
             solve_leg(legs[i], feet[i], fposmod(phase+i*.5, 1.), running, plant)
-    var flex := chest*.596 + bend + .082*drive + breath + (.033 if walking else 0.)
+    var flex := chest*.596 + bend + .082*drive + breath + (.033 if walking else 0.) + .18*crossing*(1.-depth)
     rotate_from_clip("Spine", .46*flex, .09*look, .32*bank, base)
     rotate_from_clip("Spine1", .8*flex, .21*look+weight*.48, .68*bank-weight*.33, base)
     rotate_from_clip("Spine2", flex, .39*look+weight, bank-.62*weight, base)
