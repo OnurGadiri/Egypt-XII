@@ -50,6 +50,12 @@ func run():
     var rig = stage.model.find_child("Skeleton3D", true, false)
     print("Hori rig: ", rig.get_bone_count(), " bones. Clips: ", stage.animation.get_animation_list())
     check(rig.get_bone_count() >= 54, "Missing rig bones")
+    # Camera motion should never move a light patch across the scenery.
+    var stone = stage.court.find_children("*","MeshInstance3D",true,false)[0]
+    var outfit = stage.model.find_children("*","MeshInstance3D",true,false)[0]
+    for lamp in [stage.key, stage.rim, stage.sun_key]:
+        check((lamp.light_cull_mask & stone.layers) == 0, "Character light spills onto the court")
+        check((lamp.light_cull_mask & outfit.layers) != 0, "Character light misses Hori")
     for clip in stage.modes + ["Handle"]:
         check(stage.animation.has_animation(clip), "Missing " + clip)
     await tap(KEY_3)

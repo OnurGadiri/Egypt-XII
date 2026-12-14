@@ -1,6 +1,7 @@
 extends Node3D
 const COURT=preload("res://world/skyline.gd")
 const HERO=preload("res://hero/Hori.glb")
+const HERO_LAYER=1 << 1
 var court=COURT.new()
 var hero=CharacterBody3D.new()
 var model
@@ -146,7 +147,7 @@ func _ready():
     dress()
     court.furnish([DESK,QUAY])
     add_child(sun_key)
-    sun_key.light_cull_mask=2
+    sun_key.light_cull_mask=HERO_LAYER
     sun_key.light_color=Color("fff0d6")
     sun_key.shadow_enabled=true
     sun_key.shadow_bias=.027
@@ -157,6 +158,8 @@ func _ready():
     sun_key.shadow_opacity=.9
     for light in [key,rim]:
         add_child(light)
+        # Camera-relative fill lights can pass very close to pillars and walls.
+        light.light_cull_mask=HERO_LAYER
         light.omni_range=3.6
         light.omni_attenuation=1.64
         light.light_specular=.34
@@ -175,7 +178,7 @@ func dress():
     for node in model.find_children("*","MeshInstance3D",true,false):
         node.extra_cull_margin=1.2
         node.lod_bias=4.
-        node.layers=2
+        node.layers=HERO_LAYER
         for i in node.mesh.get_surface_count():
             var mat=node.mesh.surface_get_material(i)
             if not mat:continue
