@@ -53,13 +53,16 @@ func update_motion(rig: Skeleton3D, legs: Array, cycle: float, speed: float, dep
         rustle(hips, -28. + effort*6. - depth*4.)
     cloth_phase = swing
     if side != last_side and last_side >= 0:
-        global_position = rig.global_transform * rig.get_bone_global_pose(legs[side].foot).origin
-        stream = variant(SOFT, 1) if depth > .36 else variant(STONE, 0)
-        pitch_scale = randf_range(.92, 1.04) + effort*.055 - depth*.07
-        volume_db = -11.5 + effort*4. - depth*10. + randf_range(-1.3, .9)
-        play()
-        contacts += 1
+        contact(rig,legs,side,effort,depth)
     last_side = side
+
+func contact(rig: Skeleton3D, legs: Array, side: int, effort: float, depth: float):
+    global_position = rig.global_transform * rig.get_bone_global_pose(legs[side].foot).origin
+    stream = variant(SOFT, 1) if depth > .36 else variant(STONE, 0)
+    pitch_scale = randf_range(.92, 1.04) + effort*.055 - depth*.07
+    volume_db = -11.5 + effort*4. - depth*10. + randf_range(-1.3, .9)
+    play()
+    contacts += 1
 
 func jump_contact(at: Vector3, landing: bool, impact: float, depth: float):
     global_position = at

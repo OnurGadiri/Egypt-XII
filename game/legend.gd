@@ -52,7 +52,7 @@ func _draw():
         label(Vector2(60,56),"R I V E R    C O U R T",16,GOLD)
         label(Vector2(60,98),level.task(),29,CREAM,true)
         shade(Rect2(0,h-119,w,119),0,[Color(0,0,0,0),Color(.018,.03,.041,.86)])
-        var keys="WASD   Move     Shift   Run     Space   Jump     Q   Cover     C   Crouch     Ctrl   Hold low     Mouse   Look     Tab   Character     M   Sound     H   Hide"
+        var keys="WASD   Move    Alt   Run    Shift   Sprint    Space   Jump    Q   Cover    C   Crouch    Ctrl   Hold low    Mouse   Look    Tab   Character    M   Sound    H   Hide"
         if level.transfer.active:
             keys="Q   Cancel move      Mouse   Look"
         elif level.cover.active:

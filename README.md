@@ -15,7 +15,8 @@ In the Windows build, keep `Egypt XII.exe` and `Egypt XII.pck` together and laun
 | Viewer | 1 / 2 / 3 | Inspect Hori's face, full outfit or travel gear |
 | Viewer | Drag or left / right arrows | Orbit Hori |
 | Viewer | Space | Cycle through idle, walk and run |
-| Court | WASD, mouse, Shift | Move, look and run |
+| Court | WASD, mouse | Walk and look |
+| Court | Hold Alt / Shift | Run / sprint |
 | Court | Q | Take or leave cover near a wall, column or desk |
 | Cover | A / D | Sidestep, then hold at an open corner to peek. Release to pull back. |
 | Cover | Mouse, F | Look toward another surface and press F to move to the marked spot |
@@ -36,9 +37,11 @@ For a cover run, look toward a nearby column, wall or desk. The **F** marker sho
 
 Tap **Space** once for each jump. Take a running start to clear more distance. Releasing movement in the air preserves momentum, with limited steering until landing. Jumping from a crouch gives a lower, quieter hop. You can time a second press just before landing for another jump after Hori absorbs the impact.
 
+Press **C** or hold **Ctrl** to crouch. Hori steps into a half-kneel at rest, with one hand on his forward thigh. Moving lifts the rear knee into a low walk. When you stop, he chooses the supporting leg from the current stride. The collision capsule shortens as he lowers, and he waits for headroom before standing up.
+
 Returning to the viewer places Hori back at the court entrance. The status of the order is retained until you replay or quit.
 
-[Full outfit](preview/Costume.png) · [Crouch](preview/Crouch.png) · [Standing cover](preview/Column-Cover.png) · [Travel gear](preview/Satchel.png) · [The river court](preview/RiverCourt.png)
+[Full outfit](preview/Costume.png) · [Half-kneel](preview/Hori-Kneel.png) · [Standing cover](preview/Column-Cover.png) · [Travel gear](preview/Satchel.png) · [The river court](preview/RiverCourt.png)
 
 ## Edit the character
 
@@ -52,7 +55,7 @@ blender --background --factory-startup art/Hori.blend --python-exit-code 1 --pyt
 
 ### Rebuilding the walk and run
 
-Hori walks at 1.40 m/s. Hold **Shift** while moving to run at 5.20 m/s. A walk cycle covers 1.40 m in one second and a run cycle covers about 3.47 m in two thirds of a second (180 steps per minute). Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot. The run shortens the step during acceleration, then lets the heel rise under the thigh and the foot sweep back into contact at full speed.
+Hori walks at 1.40 m/s. Hold **Alt** to run at 3.35 m/s or **Shift** to sprint at 5.20 m/s. A walk cycle covers 1.40 m in one second and a full sprint cycle covers about 3.47 m in two thirds of a second (180 steps per minute). Both land the left foot at the start and the right foot halfway through. In the courtyard, measured ground travel advances the animation. A change of pace preserves the leading foot. The run shortens the step during acceleration, then lets the heel rise under the thigh and the foot sweep back into contact at full speed.
 
 The project includes the finished animation. To rebuild it, save the [subject 09 skeleton](https://mocap.cs.cmu.edu/subjects/09/09.asf) and [running take 09_11](https://mocap.cs.cmu.edu/subjects/09/09_11.amc) together in `build`. The script retargets a pair of steps from this capture and writes a separate Blender file. Keep the raw capture files out of the distribution.
 
@@ -83,6 +86,8 @@ A successful test prints `River Court failures: 0`. The second test measures foo
 
 ```powershell
 godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/locomotion.gd"
+godot --headless --path game --fixed-fps 60 --quit-after 1500 --script "$PWD/tests/steering.gd"
+godot --headless --path game --fixed-fps 60 --quit-after 2500 --script "$PWD/tests/transitions.gd"
 ```
 
 Check high and low cover, sidesteps, peeking from either edge, camera selection, route clearance, cancellation and switching modes.
@@ -115,7 +120,11 @@ Copy-Item -Path game/*.txt,CREDITS.md -Destination build
 
 ## Motion and sound
 
-The movement controller layers posture and breathing onto the four Blender clips. After a gait change settles, a two-bone inverse kinematics solver keeps the load-bearing foot anchored to the ground in world space. It gradually releases that constraint at toe-off and limits the correction on sharp turns. Crouch walking uses a shorter stride at 0.86 m/s. The courtyard floor is flat. There is no uneven-ground detector.
+Mouse movement steers the camera immediately. Hori looks into the turn while his feet trace a curve. Gentle turns preserve speed, tight corners shorten the stride, and reversals start with a braking step. At rest, turning the camera more than about 67 degrees away from Hori's facing triggers a two-step pivot. The steering test exercises turns with simulated mouse input.
+
+The four Blender clips provide the base motion. [Footwork](game/hero/footwork.gd) animates directional cuts, pivots and stops procedurally. It selects the next foot from the current pose and predicts the stopping point with the same braking curve as the controller. The free foot swings to its landing point while the supporting foot rolls from heel to toe. A new movement command can interrupt the step.
+
+[Stance](game/hero/stance.gd) adds the torso turn, arm follow-through and weight transfer. Both leg targets constrain pelvis height before the knees are solved. Foot contacts stay in world space across clip changes. The [crouch walk](game/hero/low_walk.gd) has its own hip, shoulder, arm and foot curves. At 0.86 m/s each step covers 42 cm in about 0.49 seconds. The transition test measures the final ankle and sole positions through cuts, reversals, stops, crouched movement and an in-place turn. Grounding assumes the courtyard's flat floor.
 
 The sound controller alternates soles, avoids adjacent sample repeats and varies pitch and level. A separate cloth layer plays before contact and when changing stance. The volume changes are audible to the player and have no AI effects.
 

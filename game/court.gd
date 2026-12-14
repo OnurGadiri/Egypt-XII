@@ -4,6 +4,9 @@ const HERO=preload("res://hero/Hori.glb")
 const HERO_LAYER=1 << 1
 var court=COURT.new()
 var hero=CharacterBody3D.new()
+var collision=CollisionShape3D.new()
+const STANDING_HEIGHT=1.87
+const CROUCH_HEIGHT=1.32
 var model
 var animation
 var stance
@@ -25,6 +28,7 @@ var range_factor=1.
 var drag=false
 var walking=false
 var move_heading=0.
+var mouse_turned=false
 var chase_dist=3.95
 var pose=0
 var show_info=true
@@ -43,10 +47,9 @@ var seal=AudioStreamPlayer.new()
 # One complete cycle contains two steps. Distances match tools/animate_hori.py.
 const WALK_STRIDE = 1.40
 const WALK_SPEED = 1.40
+const JOG_SPEED = 3.35
 const RUN_SPEED = 5.20
 const RUN_STRIDE = RUN_SPEED * 20. / 30.
-const SPRINT_ACCELERATION = 15.6
-const SPRINT_BRAKING = 22.4
 var foot_phase=-1
 
 func soundscape():
@@ -61,6 +64,13 @@ func soundscape():
     seal.volume_db=-9.
 
 func cadence(speed):
+    if stance.steps.owns_feet():
+        shoe.update_motion(stance.rig,stance.legs,0.,speed,stance.depth,false)
+        var side=stance.steps.impact
+        if side>=0:
+            shoe.contact(stance.rig,stance.legs,side,stance.steps.intensity,stance.depth)
+        foot_phase=-1
+        return
     var moving=speed>=.08 and animation.current_animation in ["Walk","Run"]
     var phase=animation.current_animation_position/animation.current_animation_length if moving else 0.
     shoe.update_motion(stance.rig,stance.legs,phase,speed,stance.depth,moving)
@@ -129,11 +139,10 @@ func _ready():
     cam.attributes=lens
     court.create(cam)
     add_child(hero)
-    var collision=CollisionShape3D.new()
     collision.shape=CapsuleShape3D.new()
-    collision.shape.height=1.87
+    collision.shape.height=STANDING_HEIGHT
     collision.shape.radius=.315
-    collision.position.y=.935
+    collision.position.y=STANDING_HEIGHT*.5
     hero.add_child(collision)
     model=HERO.instantiate()
     hero.add_child(model)
@@ -226,7 +235,9 @@ func explore(on):
     cover.reset()
     jump.reset()
     stance.reset()
+    fit_capsule()
     walking=on
+    mouse_turned=false
     model.rotation.z=0.
     foot_phase=-1
     shoe.last_side=-1
@@ -256,10 +267,10 @@ func play(name):
     if previous==name:return
     var was_moving=previous=="Walk" or previous=="Run"
     var moving=name=="Walk" or name=="Run"
-    var phase=.235
+    var phase=stance.steps.entry_phase
     if was_moving:
         phase=fposmod(animation.current_animation_position/animation.current_animation_length,1.)
-    animation.play(name,.145 if moving else .16)
+    animation.play(name,.145 if moving else (.225 if stance.steps.owns_feet() else .16))
     if moving:
         # Both clips land the left foot at 0 and the right at half a cycle.
         animation.seek(phase*animation.current_animation_length,false)
@@ -269,7 +280,7 @@ func play(name):
 func locomotion(speed,dt):
     # Use measured horizontal travel so a wall stops the stride and its sound.
     # Hysteresis avoids repeated gait changes along a glancing collision.
-    if speed < .08:
+    if speed < .08 or stance.steps.owns_feet():
         play("Idle")
     else:
         var threshold=1.93 if animation.current_animation=="Run" else 2.32
@@ -283,6 +294,8 @@ func locomotion(speed,dt):
             animation.speed_scale=duration*stance.run_rate(speed,phase,RUN_STRIDE,RUN_SPEED,dt)
         else:
             animation.speed_scale=duration*stance.walk_rate(speed,phase,WALK_STRIDE,dt)
+            animation.speed_scale=maxf(animation.speed_scale,duration*stance.steps.cadence_floor)
+        stance.steps.cadence=animation.speed_scale/duration
     advance_pose(dt)
     jump.pose(stance)
     cover.pose(stance)
@@ -301,7 +314,21 @@ func locomotion(speed,dt):
 func advance_pose(dt):
     stance.restore()
     animation.advance(0. if jump.touched_down else dt)
-    stance.apply_pose(dt,animation,walking and not handling and jump.state==jump.GROUND)
+    var preview_rest=not walking and pose==0
+    if preview_rest:
+        stance.steps.drive(dt,stance.rig.global_transform,Vector3.ZERO,0.,false,0.,0.,stance.depth,wants_low())
+    # The jump load blends out of the actual one-knee pose.
+    var grounded=jump.state==jump.GROUND or (jump.state==jump.LOAD and stance.steps.knee>.0)
+    var free=walking and not handling and grounded and not cover.active and not transfer.active
+    stance.apply_pose(dt,animation,preview_rest or free)
+    if walking: fit_capsule()
+
+func fit_capsule():
+    # Keep the lower cap on the same floor plane throughout the descent.
+    var height=lerpf(STANDING_HEIGHT,CROUCH_HEIGHT,stance.depth)
+    if is_equal_approx(height,collision.shape.height): return
+    collision.shape.height=height
+    collision.position.y=height*.5
 
 func wants_low():
     return stance.latched or Input.is_key_pressed(KEY_CTRL)
@@ -351,11 +378,47 @@ func _unhandled_input(event):
             if walking:chase_dist=clampf(chase_dist*factor,1.86,6.)
             else:range_factor=clampf(range_factor*factor,.47,1.47)
     if event is InputEventMouseMotion and (walking or drag):
-        if walking:move_heading-=event.relative.x*.0031
+        if walking:
+            move_heading-=event.relative.x*.0031
+            mouse_turned=event.relative.x!=0.
         else:orbit-=event.relative.x*.006
         pitch=clampf(pitch+event.relative.y*.0037,-.23,.89)
 
+func ground_motion(planar: Vector3, target: Vector3, dt: float) -> Vector3:
+    var speed := planar.length()
+    var goal := target.length()
+    var effort := smoothstep(.8,RUN_SPEED,speed)
+    var brake: float = stance.steps.braking(speed)
+    if goal < .01:
+        return planar.move_toward(Vector3.ZERO,brake*dt)
+
+    # Limit lateral acceleration independently of propulsion. A gentle mouse
+    # sweep keeps its pace, a tight corner needs a shorter, slower step.
+    var yaw: float = atan2(planar.x,planar.z) if speed > .35 else hero.rotation.y
+    var error := angle_difference(yaw,atan2(target.x,target.z))
+    var corner := smoothstep(.26,1.95,absf(error))
+    var grip := lerpf(8.,15.,effort)
+    var rate := minf(11.,grip/maxf(speed,.6))
+    # On a sustained sweep reduce the turning radius before the heading
+    # falls so far behind the camera that the input looks like a reversal.
+    if goal<=WALK_SPEED+.001 and speed<=WALK_SPEED+.01:
+        var angular_speed: float = stance.steps.turn_speed
+        goal = minf(goal,grip/maxf(1.,angular_speed))
+    if absf(error)>2.35 or (speed<=.35 and absf(error)>1.3):
+        # Plant and brake before pushing off in the opposite direction.
+        return planar.move_toward(Vector3.ZERO,brake*dt)
+    yaw += clampf(error,-rate*dt,rate*dt)
+    goal *= 1.-.82*corner
+    # Ease off the push as the stride opens to cruising speed.
+    var push := lerpf(9.,18.,smoothstep(WALK_SPEED,RUN_SPEED,target.length()))
+    push *= 1.-.34*smoothstep(.68,1.,speed/target.length())
+    push *= lerpf(1.,.62,stance.depth)
+    var next := move_toward(speed,goal,dt*(brake if goal<speed else push))
+    return Vector3(sin(yaw),0.,cos(yaw))*next
+
 func _physics_process(dt):
+    var orbit_changed=mouse_turned
+    mouse_turned=false
     if not walking:
         if hud and hud.last_low!=wants_low():hud.queue_redraw()
         if wants_low() and pose==2:
@@ -364,7 +427,7 @@ func _physics_process(dt):
             hud.queue_redraw()
         stance.update(dt,wants_low(),0.,0.)
         if pose==1:
-            animation.speed_scale=lerpf(1.,LOW_SPEED/(WALK_STRIDE*stance.STRIDE_RATIO),stance.depth)
+            animation.speed_scale=lerpf(1.,LOW_SPEED/stance.LOW_WALK.STRIDE,stance.depth)
         advance_pose(dt)
         cadence((LOW_SPEED if wants_low() else WALK_SPEED) if pose==1 else (RUN_SPEED if pose==2 else 0.))
         return
@@ -423,24 +486,56 @@ func _physics_process(dt):
         update_task()
         return
     var low=wants_low()
-    var fast=Input.is_key_pressed(KEY_SHIFT) and not low and stance.depth<.1
+    if not low and stance.depth>.01:
+        # Sweep the existing capsule up by the missing height before rising.
+        low=hero.test_move(hero.global_transform,Vector3.UP*(STANDING_HEIGHT-collision.shape.height))
+    var pace=WALK_SPEED
+    if low:pace=LOW_SPEED
+    elif stance.depth<.1:
+        if Input.is_key_pressed(KEY_SHIFT):pace=RUN_SPEED
+        elif Input.is_key_pressed(KEY_ALT):pace=JOG_SPEED
     var dir=axis.normalized().rotated(Vector3.UP,move_heading)
-    var target=dir*(LOW_SPEED if low else (RUN_SPEED if fast else WALK_SPEED))
+    var target=dir*pace
     var planar=Vector3(hero.velocity.x,0.,hero.velocity.z)
-    var current_speed=planar.length()
-    var braking=target.length()+.01<current_speed or target.dot(planar)<0.
-    var acceleration=12.5 if braking else 9.5
-    if current_speed>WALK_SPEED+.01 or (fast and not braking):
-        acceleration=SPRINT_BRAKING if braking else SPRINT_ACCELERATION
-    planar=planar.move_toward(target,dt*acceleration)
-    jump.move(hero,target,planar,dt,stance.depth,animation)
+    jump.move(hero,target,ground_motion(planar,target,dt),dt,stance.depth,animation)
     var actual=hero.get_real_velocity()
     var speed=Vector2(actual.x,actual.z).length()
+    var before_yaw=hero.rotation.y
     var turn=0.
-    if jump.state!=jump.FLIGHT and axis.length_squared()>0. and speed>.06:
-        turn=angle_difference(hero.rotation.y,atan2(actual.x,actual.z))
-        hero.rotation.y+=clampf(turn*(1.-exp(-dt*19.)),-13.*dt,13.*dt)
-    stance.update(dt,low and speed<2.,speed,turn)
+    var lateral=0.
+    if jump.state==jump.GROUND and axis.is_zero_approx() and speed<.065:
+        if orbit_changed:
+            stance.steps.turn_in_place(stance.rig.global_transform,move_heading+PI,stance.depth,dt)
+        if stance.steps.stationary:
+            turn=angle_difference(hero.rotation.y,stance.steps.pivot_goal)
+            hero.rotation.y=stance.steps.pivot_yaw(dt)
+    if jump.state!=jump.FLIGHT and axis.length_squared()>0.:
+        var desired=atan2(dir.x,dir.z)
+        var travel=atan2(actual.x,actual.z) if speed>.06 else desired
+        var lead=angle_difference(travel,desired)
+        var facing=travel+clampf(lead,-.32,.32)
+        if absf(lead)>2.35 or speed<.4:facing=desired
+        turn=angle_difference(hero.rotation.y,desired)
+        # For a near half-turn both arcs are viable. Turn toward the
+        # trailing leg so the hips open instead of crossing the shins.
+        if absf(turn)>3.04 and stance.steps.feet.size()==2 and speed<1.5:
+            var feet=stance.steps.feet
+            var split=hero.global_basis.z.dot(feet[0].point-feet[1].point)
+            if absf(split)>.09 and turn*split>0.:
+                turn-=signf(turn)*TAU
+        # Finish braking before opening the hips fully into a reversal.
+        var limit=lerpf(11.,7.,stance.depth)*dt*(1.-.54*smoothstep(1.5,5.2,speed))
+        if pace<=WALK_SPEED and speed>.35 and absf(turn)<2.35:
+            limit=dt*lerpf(7.,11.,smoothstep(4.,6.9,stance.steps.turn_speed))
+        var correction=angle_difference(hero.rotation.y,facing)*(1.-exp(-dt*24.))
+        if absf(turn)>PI:correction=turn
+        hero.rotation.y+=clampf(correction,-limit,limit)
+        if speed>.25 and planar.length()>.25:
+            lateral=planar.normalized().cross(actual).y/dt
+    if jump.state==jump.GROUND:
+        stance.steps.drive(dt,stance.rig.global_transform,Vector3(actual.x,0.,actual.z),
+            planar.length(),axis.length_squared()>0.,turn,angle_difference(before_yaw,hero.rotation.y),stance.depth,low)
+    stance.update(dt,low and speed<2.,speed,turn,lateral)
     update_task()
     locomotion(speed,dt)
 
@@ -452,8 +547,9 @@ func camera_pose(dt):
     var high=([1.512,.957,1.214][view] if watching else 1.34)
     if watching: high=lerpf(high,1.7,clampf((1.-range_factor)*2.19,0.,1.))
     tracking=tracking.lerp(hero.position,1.-exp(-14.*dt)) if walking else hero.position
-    high-=stance.depth*([.424,.216,.34][view] if watching else .36)
+    high-=stance.depth*([.51,.265,.34][view] if watching else .425)
     if walking:
+        dist*=1.-.085*stance.depth*(1.-cover.blend)
         camera_peek=lerpf(camera_peek,cover.lean_amount(),1.-exp(-dt*15.))
         camera_cross=lerpf(camera_cross,transfer.camera_side,1.-exp(-dt*7.))
         # Ease over the desk and its lamps as Hori clears the low wall.

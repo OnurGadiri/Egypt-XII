@@ -158,7 +158,6 @@ func pose(s):
     var ankles := []
     for leg in s.legs:
         ankles.append(rig.get_bone_global_pose(leg.foot))
-        leg.erase("anchor")
     var down := (.176-.079*run+.186*low)*load + (.185-.074*run+.205*low)*squash
     var height := 1.016-down + .065*extend - .062*tuck - .026*reach
     var pelvis := Vector3(-lead*.024*run*load, height, .014-.088*load-.078*squash)
